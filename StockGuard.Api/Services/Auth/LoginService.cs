@@ -35,6 +35,12 @@ public sealed class LoginService
 
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (_context.ChangeTracker.HasChanges())
+        {
+            throw new InvalidOperationException(
+                "Credential verification requires a clean database context.");
+        }
+
         var normalizedRequest = new LoginRequest
         {
             Email = request.Email?.Trim() ?? string.Empty,
@@ -123,6 +129,13 @@ public sealed class LoginService
             return LoginResult.Failure();
         }
 
-        return LoginResult.Success(user.Id);
+        if (string.IsNullOrWhiteSpace(user.SecurityStamp))
+        {
+            return LoginResult.Failure();
+        }
+
+        return LoginResult.Success(
+            user.Id,
+            user.SecurityStamp);
     }
 }

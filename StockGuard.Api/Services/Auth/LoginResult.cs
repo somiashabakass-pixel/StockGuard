@@ -6,12 +6,27 @@ public sealed class LoginResult
 
     public Guid? UserId { get; private init; }
 
-    public static LoginResult Success(Guid userId)
+    internal string? VerifiedSecurityStamp { get; private init; }
+
+    public static LoginResult Success(
+        Guid userId,
+        string verifiedSecurityStamp)
     {
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "User ID must not be empty.",
+                nameof(userId));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(
+            verifiedSecurityStamp);
+
         return new LoginResult
         {
             Succeeded = true,
-            UserId = userId
+            UserId = userId,
+            VerifiedSecurityStamp = verifiedSecurityStamp
         };
     }
 
@@ -19,7 +34,9 @@ public sealed class LoginResult
     {
         return new LoginResult
         {
-            Succeeded = false
+            Succeeded = false,
+            UserId = null,
+            VerifiedSecurityStamp = null
         };
     }
 }

@@ -32,6 +32,9 @@ public class StockGuardDbContext
     public DbSet<OrganizationMembership> OrganizationMemberships
         => Set<OrganizationMembership>();
 
+    public DbSet<UserSession> UserSessions
+        => Set<UserSession>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {

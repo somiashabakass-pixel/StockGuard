@@ -429,6 +429,77 @@ namespace StockGuard.Infrastructure.Data.Migrations
                     b.ToTable("stores", (string)null);
                 });
 
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AbsoluteExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("IdleExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("RememberMe")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AbsoluteExpiresAtUtc")
+                        .HasDatabaseName("IX_user_sessions_absolute_expiration");
+
+                    b.HasIndex("IdleExpiresAtUtc")
+                        .HasDatabaseName("IX_user_sessions_idle_expiration");
+
+                    b.HasIndex("RevokedAtUtc")
+                        .HasDatabaseName("IX_user_sessions_revoked_at");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_user_sessions_token_hash");
+
+                    b.HasIndex("UserId", "RevokedAtUtc")
+                        .HasDatabaseName("IX_user_sessions_user_revocation");
+
+                    b.ToTable("user_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_user_sessions_absolute_expiration", "\"AbsoluteExpiresAtUtc\" >= \"IdleExpiresAtUtc\"");
+
+                            t.HasCheckConstraint("CK_user_sessions_idle_expiration", "\"IdleExpiresAtUtc\" > \"CreatedAtUtc\" AND \"IdleExpiresAtUtc\" >= \"LastSeenAtUtc\"");
+
+                            t.HasCheckConstraint("CK_user_sessions_last_seen", "\"LastSeenAtUtc\" >= \"CreatedAtUtc\"");
+
+                            t.HasCheckConstraint("CK_user_sessions_revocation", "\"RevokedAtUtc\" IS NULL OR \"RevokedAtUtc\" >= \"CreatedAtUtc\"");
+
+                            t.HasCheckConstraint("CK_user_sessions_security_stamp", "length(\"SecurityStamp\") > 0");
+
+                            t.HasCheckConstraint("CK_user_sessions_token_hash", "\"TokenHash\" ~ '^[0-9A-F]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.Warehouse", b =>
                 {
                     b.Property<Guid>("Id")
@@ -576,6 +647,17 @@ namespace StockGuard.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.UserSession", b =>
+                {
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.Warehouse", b =>

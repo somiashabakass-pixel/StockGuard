@@ -104,6 +104,18 @@ builder.Services.AddSingleton<LoginTimingProtection>();
 builder.Services.AddSingleton<ILoginTimingProtection>(
     services => services.GetRequiredService<LoginTimingProtection>());
 builder.Services.AddScoped<LoginService>();
+builder.Services.AddSingleton<SessionTokenGenerator>();
+builder.Services.AddScoped<SessionCreationService>();
+builder.Services.AddScoped<SessionValidationService>();
+builder.Services.AddScoped<SessionRenewalService>();
+builder.Services.AddScoped<SessionRevocationService>();
+
+builder.Services.AddOptions<StockGuard.Api.Services.Auth.SessionOptions>()
+    .Bind(builder.Configuration.GetSection(StockGuard.Api.Services.Auth.SessionOptions.SectionName))
+    .Validate(
+        options => options.IsValid(),
+        "Invalid session security configuration.")
+    .ValidateOnStart();
 
 builder.Services.AddScoped<InventoryAuditService>();
 
