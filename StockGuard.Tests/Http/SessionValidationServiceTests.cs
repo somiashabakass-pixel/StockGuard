@@ -2961,4 +2961,957 @@ public sealed class SessionValidationServiceTests
         });
     }
 
+
+    private async Task<Microsoft.AspNetCore.Authentication.AuthenticateResult>
+        AuthenticateSessionAsync(
+            string token,
+            bool https = true)
+    {
+        using var scope =
+            _factory.Services.CreateScope();
+
+        VerifyDatabase(scope.ServiceProvider);
+
+        var context =
+            new Microsoft.AspNetCore.Http.DefaultHttpContext
+            {
+                RequestServices = scope.ServiceProvider
+            };
+
+        context.Request.Scheme =
+            https ? "https" : "http";
+
+        context.Request.Headers["Cookie"] =
+            $"{SessionCookieService.CookieName}={token}";
+
+        var authentication = scope.ServiceProvider
+            .GetRequiredService<
+                Microsoft.AspNetCore.Authentication.IAuthenticationService>();
+
+        return await authentication.AuthenticateAsync(
+            context,
+            SessionAuthenticationHandler.SchemeName);
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_ValidSession()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.True(result.Succeeded);
+            Assert.NotNull(result.Principal);
+            Assert.NotNull(result.Principal.Identity);
+            Assert.True(result.Principal.Identity.IsAuthenticated);
+
+            Assert.Equal(
+                SessionAuthenticationHandler.SchemeName,
+                result.Principal.Identity.AuthenticationType);
+
+            Assert.Equal(
+                userId.ToString("D"),
+                result.Principal.FindFirst(
+                    System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+
+            Assert.Equal(
+                sessionId.ToString("D"),
+                result.Principal.FindFirst(
+                    SessionAuthenticationHandler.SessionIdClaim)?.Value);
+
+            Assert.NotNull(result.Ticket);
+
+            Assert.Equal(
+                SessionAuthenticationHandler.SchemeName,
+                result.Ticket.AuthenticationScheme);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_DoesNotExposeToken()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.True(result.Succeeded);
+            Assert.NotNull(result.Principal);
+
+            var claims = result.Principal.Claims.ToArray();
+
+            Assert.Equal(2, claims.Length);
+
+            Assert.DoesNotContain(
+                claims,
+                claim => claim.Value.Contains(
+                    token,
+                    StringComparison.Ordinal));
+
+            Assert.DoesNotContain(
+                claims,
+                claim => claim.Type ==
+                    System.Security.Claims.ClaimTypes.Role);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_RevokedSession()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                VerifyDatabase(scope.ServiceProvider);
+
+                var revocation = scope.ServiceProvider
+                    .GetRequiredService<SessionRevocationService>();
+
+                await revocation.RevokeAsync(token);
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_ValidTokenOverHttp()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            var result = await AuthenticateSessionAsync(
+                token,
+                https: false);
+
+            Assert.False(result.Succeeded);
+            Assert.True(result.None);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_TamperedToken()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            var replacement = token[0] == 'A' ? 'B' : 'A';
+
+            var tampered = replacement + token.Substring(1);
+
+            var result = await AuthenticateSessionAsync(tampered);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_DisabledAccount()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.IsActive = false;
+
+                await context.SaveChangesAsync();
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AuthenticationHandler_ExpiredSession(
+        bool absoluteExpiration)
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var session = await context.UserSessions
+                    .SingleAsync(x => x.Id == sessionId);
+
+                var now = DateTime.UtcNow;
+
+                session.CreatedAtUtc = now.AddDays(-2);
+                session.LastSeenAtUtc = now.AddDays(-1);
+                session.IdleExpiresAtUtc = now.AddMinutes(-5);
+
+                session.AbsoluteExpiresAtUtc =
+                    absoluteExpiration
+                        ? now.AddMinutes(-1)
+                        : now.AddHours(1);
+
+                await context.SaveChangesAsync();
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+
+            Assert.Equal(
+                "Invalid session.",
+                result.Failure.Message);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_SecurityStampChanged()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.SecurityStamp =
+                    Guid.NewGuid().ToString("N");
+
+                await context.SaveChangesAsync();
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_UnconfirmedAccount()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.EmailConfirmed = false;
+
+                await context.SaveChangesAsync();
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_LockedAccount()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.LockoutEnabled = true;
+                user.LockoutEnd =
+                    DateTimeOffset.UtcNow.AddMinutes(15);
+
+                await context.SaveChangesAsync();
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_MfaEnabled()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            Assert.True(
+                (await AuthenticateSessionAsync(token)).Succeeded);
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.TwoFactorEnabled = true;
+
+                await context.SaveChangesAsync();
+            }
+
+            var result = await AuthenticateSessionAsync(token);
+
+            Assert.False(result.Succeeded);
+            Assert.NotNull(result.Failure);
+            Assert.Null(result.Principal);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_DoesNotRenewSession()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            DateTime originalIdle;
+            DateTime originalLastSeen;
+            string originalHash;
+
+            using (var scope =
+                _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var session = await context.UserSessions
+                    .AsNoTracking()
+                    .SingleAsync(x => x.Id == sessionId);
+
+                originalIdle = session.IdleExpiresAtUtc;
+                originalLastSeen = session.LastSeenAtUtc;
+                originalHash = session.TokenHash;
+            }
+
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.True(
+                    (await AuthenticateSessionAsync(token)).Succeeded);
+            }
+
+            using var verificationScope =
+                _factory.Services.CreateScope();
+
+            var verificationContext = VerifyDatabase(
+                verificationScope.ServiceProvider);
+
+            var persisted = await verificationContext.UserSessions
+                .AsNoTracking()
+                .SingleAsync(x => x.Id == sessionId);
+
+            Assert.Equal(
+                originalIdle,
+                persisted.IdleExpiresAtUtc);
+
+            Assert.Equal(
+                originalLastSeen,
+                persisted.LastSeenAtUtc);
+
+            Assert.Equal(
+                originalHash,
+                persisted.TokenHash);
+
+            Assert.Null(persisted.RevokedAtUtc);
+        });
+    }
+
+    [Fact]
+    public async Task AuthenticationHandler_ConcurrentRequests()
+    {
+        await WithSessionAsync(async (userId, sessionId, token) =>
+        {
+            var tasks = Enumerable.Range(0, 10)
+                .Select(_ => AuthenticateSessionAsync(token))
+                .ToArray();
+
+            var results = await Task.WhenAll(tasks);
+
+            Assert.All(results, result =>
+            {
+                Assert.True(result.Succeeded);
+                Assert.NotNull(result.Principal);
+
+                Assert.Equal(
+                    userId.ToString("D"),
+                    result.Principal.FindFirst(
+                        System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+
+                Assert.Equal(
+                    sessionId.ToString("D"),
+                    result.Principal.FindFirst(
+                        SessionAuthenticationHandler.SessionIdClaim)?.Value);
+            });
+        });
+    }
+
+    private async Task<HttpResponseMessage>
+        RequestAntiforgeryAsync(string token)
+    {
+        using var client = _factory.CreateClient(
+            new Microsoft.AspNetCore.Mvc.Testing
+                .WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+                AllowAutoRedirect = false,
+                HandleCookies = false
+            });
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            "/api/auth/antiforgery");
+
+        request.Headers.TryAddWithoutValidation(
+            "Cookie",
+            $"{SessionCookieService.CookieName}={token}");
+
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task AntiforgeryEndpoint_ValidSession()
+    {
+        await WithSessionAsync(async (_, _, token) =>
+        {
+            using var response =
+                await RequestAntiforgeryAsync(token);
+
+            Assert.Equal(
+                System.Net.HttpStatusCode.NoContent,
+                response.StatusCode);
+
+            Assert.True(
+                response.Headers.TryGetValues(
+                    "Set-Cookie",
+                    out var values));
+
+            var cookies = Microsoft.Net.Http.Headers
+                .SetCookieHeaderValue.ParseList(
+                    values!.ToArray());
+
+            Assert.Equal(2, cookies.Count);
+
+            Assert.Single(
+                cookies,
+                cookie => cookie.Name.ToString() ==
+                    "__Host-StockGuard.Antiforgery");
+
+            Assert.Single(
+                cookies,
+                cookie => cookie.Name.ToString() ==
+                    AntiforgeryTokenService.RequestCookieName);
+
+            Assert.Empty(
+                await response.Content.ReadAsStringAsync());
+
+            Assert.True(
+                response.Headers.CacheControl?.NoStore == true);
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryEndpoint_RevokedSession()
+    {
+        await WithSessionAsync(async (_, _, token) =>
+        {
+            using (var scope = _factory.Services.CreateScope())
+            {
+                VerifyDatabase(scope.ServiceProvider);
+
+                var revocation = scope.ServiceProvider
+                    .GetRequiredService<SessionRevocationService>();
+
+                await revocation.RevokeAsync(token);
+            }
+
+            using var response =
+                await RequestAntiforgeryAsync(token);
+
+            Assert.Equal(
+                System.Net.HttpStatusCode.Unauthorized,
+                response.StatusCode);
+
+            AssertRecoveryCookies(response);
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryEndpoint_ExpiredSession()
+    {
+        await WithSessionAsync(async (_, sessionId, token) =>
+        {
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var session = await context.UserSessions
+                    .SingleAsync(x => x.Id == sessionId);
+
+                var now = DateTime.UtcNow;
+
+                session.CreatedAtUtc = now.AddDays(-2);
+                session.LastSeenAtUtc = now.AddDays(-1);
+                session.IdleExpiresAtUtc = now.AddMinutes(-5);
+                session.AbsoluteExpiresAtUtc = now.AddHours(1);
+
+                await context.SaveChangesAsync();
+            }
+
+            using var response =
+                await RequestAntiforgeryAsync(token);
+
+            Assert.Equal(
+                System.Net.HttpStatusCode.Unauthorized,
+                response.StatusCode);
+
+            AssertRecoveryCookies(response);
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryEndpoint_DisabledAccount()
+    {
+        await WithSessionAsync(async (userId, _, token) =>
+        {
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.IsActive = false;
+
+                await context.SaveChangesAsync();
+            }
+
+            using var response =
+                await RequestAntiforgeryAsync(token);
+
+            Assert.Equal(
+                System.Net.HttpStatusCode.Unauthorized,
+                response.StatusCode);
+
+            AssertRecoveryCookies(response);
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryEndpoint_ChangedSecurityStamp()
+    {
+        await WithSessionAsync(async (userId, _, token) =>
+        {
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var context = VerifyDatabase(
+                    scope.ServiceProvider);
+
+                var user = await context.Users
+                    .SingleAsync(x => x.Id == userId);
+
+                user.SecurityStamp =
+                    Guid.NewGuid().ToString("N");
+
+                await context.SaveChangesAsync();
+            }
+
+            using var response =
+                await RequestAntiforgeryAsync(token);
+
+            Assert.Equal(
+                System.Net.HttpStatusCode.Unauthorized,
+                response.StatusCode);
+
+            AssertRecoveryCookies(response);
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryEndpoint_DoesNotRenewSession()
+    {
+        await WithSessionAsync(async (_, sessionId, token) =>
+        {
+            using var beforeScope =
+                _factory.Services.CreateScope();
+
+            var beforeContext = VerifyDatabase(
+                beforeScope.ServiceProvider);
+
+            var before = await beforeContext.UserSessions
+                .AsNoTracking()
+                .SingleAsync(x => x.Id == sessionId);
+
+            for (var index = 0; index < 3; index++)
+            {
+                using var response =
+                    await RequestAntiforgeryAsync(token);
+
+                Assert.Equal(
+                    System.Net.HttpStatusCode.NoContent,
+                    response.StatusCode);
+            }
+
+            using var afterScope =
+                _factory.Services.CreateScope();
+
+            var afterContext = VerifyDatabase(
+                afterScope.ServiceProvider);
+
+            var after = await afterContext.UserSessions
+                .AsNoTracking()
+                .SingleAsync(x => x.Id == sessionId);
+
+            Assert.Equal(
+                before.LastSeenAtUtc,
+                after.LastSeenAtUtc);
+
+            Assert.Equal(
+                before.IdleExpiresAtUtc,
+                after.IdleExpiresAtUtc);
+
+            Assert.Equal(
+                before.AbsoluteExpiresAtUtc,
+                after.AbsoluteExpiresAtUtc);
+
+            Assert.Equal(
+                before.TokenHash,
+                after.TokenHash);
+
+            Assert.Equal(
+                before.RevokedAtUtc,
+                after.RevokedAtUtc);
+        });
+    }
+
+    private async Task<(string Cookie, string Request)>
+        GetAuthenticatedAntiforgeryPairAsync(string token)
+    {
+        using var response =
+            await RequestAntiforgeryAsync(token);
+
+        Assert.Equal(
+            System.Net.HttpStatusCode.NoContent,
+            response.StatusCode);
+
+        Assert.True(
+            response.Headers.TryGetValues(
+                "Set-Cookie",
+                out var values));
+
+        var cookies = Microsoft.Net.Http.Headers
+            .SetCookieHeaderValue.ParseList(
+                values!.ToArray());
+
+        var securityCookie = Assert.Single(
+            cookies,
+            cookie => cookie.Name.ToString() ==
+                "__Host-StockGuard.Antiforgery");
+
+        var requestCookie = Assert.Single(
+            cookies,
+            cookie => cookie.Name.ToString() ==
+                AntiforgeryTokenService.RequestCookieName);
+
+        return (
+            securityCookie.Value.ToString(),
+            requestCookie.Value.ToString());
+    }
+
+    private async Task<bool> ValidateEndpointTokenAsync(
+        string? sessionToken,
+        string securityCookie,
+        string requestToken)
+    {
+        using var scope = _factory.Services.CreateScope();
+
+        VerifyDatabase(scope.ServiceProvider);
+
+        var context =
+            new Microsoft.AspNetCore.Http.DefaultHttpContext
+            {
+                RequestServices = scope.ServiceProvider
+            };
+
+        context.Request.Scheme = "https";
+        context.Request.Method = "POST";
+
+        var cookieHeader =
+            $"__Host-StockGuard.Antiforgery={securityCookie}";
+
+        if (sessionToken is not null)
+        {
+            cookieHeader +=
+                $"; {SessionCookieService.CookieName}={sessionToken}";
+        }
+
+        context.Request.Headers["Cookie"] = cookieHeader;
+
+        context.Request.Headers[
+            AntiforgeryTokenService.RequestHeaderName] =
+                requestToken;
+
+        if (sessionToken is not null)
+        {
+            var authentication = scope.ServiceProvider
+                .GetRequiredService<
+                    Microsoft.AspNetCore.Authentication
+                        .IAuthenticationService>();
+
+            var result = await authentication.AuthenticateAsync(
+                context,
+                SessionAuthenticationHandler.SchemeName);
+
+            Assert.True(result.Succeeded);
+            Assert.NotNull(result.Principal);
+
+            context.User = result.Principal!;
+        }
+
+        var validation = scope.ServiceProvider
+            .GetRequiredService<AntiforgeryValidationService>();
+
+        return await validation.ValidateAsync(context);
+    }
+
+    [Fact]
+    public async Task AntiforgeryRoundTrip_ValidSession()
+    {
+        await WithSessionAsync(async (_, _, token) =>
+        {
+            var pair =
+                await GetAuthenticatedAntiforgeryPairAsync(token);
+
+            Assert.True(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    pair.Cookie,
+                    pair.Request));
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryRoundTrip_AnonymousRejected()
+    {
+        await WithSessionAsync(async (_, _, token) =>
+        {
+            var pair =
+                await GetAuthenticatedAntiforgeryPairAsync(token);
+
+            Assert.False(
+                await ValidateEndpointTokenAsync(
+                    null,
+                    pair.Cookie,
+                    pair.Request));
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryRoundTrip_DifferentAccountRejected()
+    {
+        await WithSessionAsync(async (_, _, firstToken) =>
+        {
+            var pair =
+                await GetAuthenticatedAntiforgeryPairAsync(
+                    firstToken);
+
+            await WithSessionAsync(async (_, _, secondToken) =>
+            {
+                Assert.False(
+                    await ValidateEndpointTokenAsync(
+                        secondToken,
+                        pair.Cookie,
+                        pair.Request));
+
+                var secondPair =
+                    await GetAuthenticatedAntiforgeryPairAsync(
+                        secondToken);
+
+                Assert.True(
+                    await ValidateEndpointTokenAsync(
+                        secondToken,
+                        secondPair.Cookie,
+                        secondPair.Request));
+            });
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryRoundTrip_TamperedTokenRejected()
+    {
+        await WithSessionAsync(async (_, _, token) =>
+        {
+            var pair =
+                await GetAuthenticatedAntiforgeryPairAsync(token);
+
+            var replacement =
+                pair.Request[0] == 'A' ? 'B' : 'A';
+
+            var tampered =
+                replacement + pair.Request.Substring(1);
+
+            Assert.False(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    pair.Cookie,
+                    tampered));
+
+            Assert.True(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    pair.Cookie,
+                    pair.Request));
+        });
+    }
+
+    [Fact]
+    public async Task AntiforgeryRoundTrip_MixedCookiePairsRejected()
+    {
+        await WithSessionAsync(async (_, _, token) =>
+        {
+            var first =
+                await GetAuthenticatedAntiforgeryPairAsync(token);
+
+            var second =
+                await GetAuthenticatedAntiforgeryPairAsync(token);
+
+            Assert.NotEqual(first.Cookie, second.Cookie);
+
+            Assert.False(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    first.Cookie,
+                    second.Request));
+
+            Assert.False(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    second.Cookie,
+                    first.Request));
+
+            Assert.True(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    first.Cookie,
+                    first.Request));
+
+            Assert.True(
+                await ValidateEndpointTokenAsync(
+                    token,
+                    second.Cookie,
+                    second.Request));
+        });
+    }
+
+    private static void AssertRecoveryCookies(
+        HttpResponseMessage response)
+    {
+        Assert.True(
+            response.Headers.TryGetValues(
+                "Set-Cookie",
+                out var values));
+
+        var cookies = Microsoft.Net.Http.Headers
+            .SetCookieHeaderValue.ParseList(
+                values!.ToArray());
+
+        Assert.Equal(2, cookies.Count);
+
+        var sessionCookie = Assert.Single(
+            cookies,
+            c => c.Name.ToString() ==
+                "__Host-StockGuard.Session");
+
+        var requestCookie = Assert.Single(
+            cookies,
+            c => c.Name.ToString() ==
+                "XSRF-TOKEN");
+
+        Assert.True(sessionCookie.HttpOnly);
+        Assert.False(requestCookie.HttpOnly);
+
+        foreach (var cookie in cookies)
+        {
+            Assert.True(cookie.Secure);
+            Assert.Equal("/", cookie.Path.ToString());
+            Assert.False(cookie.Domain.HasValue);
+
+            Assert.True(
+                string.IsNullOrEmpty(
+                    cookie.Value.ToString()));
+
+            Assert.True(
+                (cookie.Expires.HasValue &&
+                 cookie.Expires.Value <= DateTimeOffset.UtcNow) ||
+                (cookie.MaxAge.HasValue &&
+                 cookie.MaxAge.Value <= TimeSpan.Zero));
+        }
+
+        Assert.Equal(
+            Microsoft.Net.Http.Headers.SameSiteMode.Lax,
+            sessionCookie.SameSite);
+
+        Assert.Equal(
+            Microsoft.Net.Http.Headers.SameSiteMode.Strict,
+            requestCookie.SameSite);
+
+        Assert.True(
+            response.Headers.CacheControl?.NoStore == true);
+    }
 }

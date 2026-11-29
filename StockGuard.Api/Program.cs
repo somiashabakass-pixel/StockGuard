@@ -109,6 +109,41 @@ builder.Services.AddScoped<SessionCreationService>();
 builder.Services.AddScoped<SessionValidationService>();
 builder.Services.AddScoped<SessionRenewalService>();
 builder.Services.AddScoped<SessionRevocationService>();
+builder.Services.AddSingleton<SessionCookieService>();
+
+builder.Services.AddSingleton<
+    Microsoft.AspNetCore.Antiforgery.IAntiforgeryAdditionalDataProvider,
+    SessionAntiforgeryDataProvider>();
+builder.Services.AddScoped<AntiforgeryTokenService>();
+builder.Services.AddScoped<AntiforgeryValidationService>();
+
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-XSRF-TOKEN";
+
+    options.Cookie.Name =
+        "__Host-StockGuard.Antiforgery";
+
+    options.Cookie.HttpOnly = true;
+
+    options.Cookie.SecurePolicy =
+        Microsoft.AspNetCore.Http.CookieSecurePolicy.Always;
+
+    options.Cookie.SameSite =
+        Microsoft.AspNetCore.Http.SameSiteMode.Strict;
+
+    options.Cookie.Path = "/";
+    options.Cookie.Domain = null;
+    options.Cookie.IsEssential = true;
+});
+
+builder.Services.AddAuthentication(
+    SessionAuthenticationHandler.SchemeName)
+    .AddScheme<
+        Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
+        SessionAuthenticationHandler>(
+        SessionAuthenticationHandler.SchemeName,
+        options => { });
 
 builder.Services.AddOptions<StockGuard.Api.Services.Auth.SessionOptions>()
     .Bind(builder.Configuration.GetSection(StockGuard.Api.Services.Auth.SessionOptions.SectionName))
@@ -130,6 +165,12 @@ builder.Services.AddScoped<AuditHistoryService>(sp =>
         sp.GetRequiredService<DbContextOptions<StockGuardDbContext>>()));
 
 builder.Services.AddScoped<CsvUploadService>();
+
+StockGuard.Api.Services.Auth.AuthenticationRateLimiting
+    .AddAuthenticationRateLimiting(
+        builder.Services,
+        builder.Configuration,
+        isTesting);
 
 var app = builder.Build();
 
@@ -169,6 +210,9 @@ else if (!isTesting)
     app.UseHttpsRedirection();
 }
 
+app.UseRateLimiter();
+
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
