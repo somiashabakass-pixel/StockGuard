@@ -191,6 +191,7 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<
     StockGuard.Api.Services.Authorization.AuditAuthorizationLockService>();
+builder.Services.AddScoped<StockGuard.Api.Services.Authorization.OrganizationManagementAuthorizationService>();
 
 StockGuard.Api.Services.Authorization
     .OrganizationAuthorizationPolicies
