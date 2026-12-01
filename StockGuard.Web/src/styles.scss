@@ -1,0 +1,80 @@
+﻿@use '@angular/material' as mat;
+@use './styles/tokens';
+
+html {
+  color-scheme: light;
+
+  @include mat.theme((
+    color: (
+      primary: mat.$green-palette,
+      tertiary: mat.$azure-palette,
+    ),
+    typography: (
+      plain-family: "Segoe UI",
+      brand-family: "Segoe UI",
+    ),
+    density: 0,
+  ));
+
+  @include mat.theme-overrides((
+    primary: #13795b,
+    on-primary: #ffffff,
+    surface: #ffffff,
+    on-surface: #142438,
+  ));
+
+  min-height: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--sg-background);
+  color: var(--sg-text);
+  font-family: var(--sg-font);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: var(--sg-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--sg-primary-soft);
+  color: var(--sg-navy);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}

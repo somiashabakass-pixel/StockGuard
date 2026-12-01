@@ -1,0 +1,122 @@
+<div class="login-layout">
+  <aside class="brand-panel">
+    <div class="brand">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <path
+          d="M24 4 42 11v13c0 10-8 16-18 20C14 40 6 34 6 24V11Z"
+          fill="#13795b"
+        />
+        <path
+          d="m15 24 6 6 12-13"
+          fill="none"
+          stroke="white"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <div>
+        <strong>StockGuard</strong>
+        <span>AUDIT</span>
+      </div>
+    </div>
+
+    <div class="brand-content">
+      <p class="eyebrow">INVENTORY INTELLIGENCE</p>
+      <h2>Protect your inventory.<br>Recover your revenue.</h2>
+      <p>
+        Understand inventory discrepancies, investigate losses,
+        and manage financial recovery in one secure workspace.
+      </p>
+
+      <div class="benefits">
+        <span>Automated inventory reconciliation</span>
+        <span>Evidence-based investigations</span>
+        <span>Financial recovery tracking</span>
+      </div>
+    </div>
+
+    <footer>StockGuard Audit | Inventory protection platform</footer>
+  </aside>
+
+  <main class="form-panel">
+    <section class="login-card" aria-labelledby="login-title">
+      <p class="eyebrow">SECURE WORKSPACE</p>
+
+      <h1 id="login-title">Welcome back</h1>
+
+      <p class="subtitle">
+        Sign in to your StockGuard account.
+      </p>
+
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <mat-form-field appearance="outline">
+          <mat-label>Email address</mat-label>
+
+          <input
+            matInput
+            type="email"
+            formControlName="email"
+            autocomplete="username"
+            maxlength="256"
+          />
+
+          @if (form.controls.email.hasError('required')) {
+            <mat-error>Email is required.</mat-error>
+          } @else if (form.controls.email.invalid) {
+            <mat-error>Enter a valid email address.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Password</mat-label>
+
+          <input
+            matInput
+            [type]="passwordVisible() ? 'text' : 'password'"
+            formControlName="password"
+            autocomplete="current-password"
+            maxlength="128"
+          />
+
+          <button
+            mat-button
+            matSuffix
+            type="button"
+            (click)="togglePassword()"
+            [attr.aria-pressed]="passwordVisible()"
+          >
+            {{ passwordVisible() ? 'Hide' : 'Show' }}
+          </button>
+
+          @if (form.controls.password.invalid) {
+            <mat-error>Enter your password.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-checkbox formControlName="rememberMe">
+          Keep me signed in
+        </mat-checkbox>
+
+        @if (errorMessage()) {
+          <div class="error-message" role="alert">
+            {{ errorMessage() }}
+          </div>
+        }
+
+        <button
+          mat-flat-button
+          class="submit-button"
+          type="submit"
+          [disabled]="auth.busy()"
+        >
+          {{ auth.busy() ? 'Signing in...' : 'Sign in' }}
+        </button>
+      </form>
+
+      <p class="security-note">
+        Your session is protected by secure authentication.
+      </p>
+    </section>
+  </main>
+</div>

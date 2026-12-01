@@ -1,0 +1,150 @@
+﻿<div class="workspace">
+  <aside
+    id="workspace-sidebar"
+    class="sidebar"
+    [class.sidebar-open]="menuOpen()"
+  >
+    <div class="brand">
+      <svg viewBox="0 0 40 44" aria-hidden="true">
+        <path
+          d="M20 2 37 9v13c0 10-7 17-17 21C10 39 3 32 3 22V9Z"
+          fill="#34d399"
+        />
+        <path
+          d="m11 22 6 6 12-14"
+          fill="none"
+          stroke="#142438"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+
+      <div>
+        <strong>StockGuard</strong>
+        <span>AUDIT</span>
+      </div>
+    </div>
+
+    <nav aria-label="Workspace navigation">
+      <p class="section-label">Workspace</p>
+
+      @for (item of navigation; track item.label) {
+        @if (item.route; as route) {
+          <a
+            class="nav-item"
+            [routerLink]="route"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page"
+            (click)="closeMenu()"
+          >
+            <span class="nav-symbol" aria-hidden="true">
+              {{ item.symbol }}
+            </span>
+            {{ item.label }}
+          </a>
+        } @else {
+          <span class="nav-item unavailable" aria-disabled="true">
+            <span class="nav-symbol" aria-hidden="true">
+              {{ item.symbol }}
+            </span>
+            {{ item.label }}
+          </span>
+        }
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <strong>StockGuard workspace</strong>
+      <span>Inventory protection platform</span>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="header">
+      <button
+        mat-button
+        type="button"
+        class="menu-toggle"
+        aria-controls="workspace-sidebar"
+        [attr.aria-expanded]="menuOpen()"
+        (click)="toggleMenu()"
+      >
+        {{ menuOpen() ? 'Close menu' : 'Menu' }}
+      </button>
+
+      <div class="organization-selector">
+  <label for="organization-select">Organization</label>
+
+  <select
+    id="organization-select"
+    [value]="organizations.context()?.organizationId ?? ''"
+    [disabled]="organizations.loading() || !auth.isAuthenticated()"
+    (change)="selectOrganization($event)"
+  >
+    <option value="" disabled>
+      Select organization
+    </option>
+
+    @for (organization of organizations.organizations();
+          track organization.organizationId) {
+      <option [value]="organization.organizationId">
+        {{ organization.name }}
+      </option>
+    }
+  </select>
+
+  @if (organizations.context(); as context) {
+    <span class="organization-role">
+      {{ context.role }}
+    </span>
+  }
+</div>
+
+      <span class="header-brand">
+        {{ platform.displayName }}
+      </span>
+
+      @if (auth.isAuthenticated()) {
+        <span class="avatar" aria-hidden="true">
+          {{ initials() }}
+        </span>
+      }
+
+      <button
+        mat-button
+        type="button"
+        class="sign-out"
+        [disabled]="auth.busy()"
+        (click)="signOut()"
+      >
+        Sign out
+      </button>
+    </header>
+
+    @if (logoutError()) {
+      <div class="logout-error" role="alert">
+        {{ logoutError() }}
+      </div>
+    }
+
+    <main class="content" id="main-content">
+      @if (organizations.loading()) {
+  <p role="status">Loading organization...</p>
+} @else if (organizations.error()) {
+  <p role="alert">{{ organizations.error() }}</p>
+  <button mat-button type="button"
+          (click)="reloadOrganizations()">
+    Try again
+  </button>
+} @else if (organizations.context()) {
+  <router-outlet />
+} @else if (organizations.organizations().length === 0) {
+  <p>No available organizations.</p>
+} @else {
+  <p>Select an organization to continue.</p>
+}
+    </main>
+  </div>
+</div>
+

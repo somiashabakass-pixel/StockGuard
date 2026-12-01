@@ -1,0 +1,39 @@
+﻿:root {
+  --sg-navy: #142438;
+  --sg-navy-hover: #21384e;
+  --sg-navy-active: #29455a;
+
+  --sg-primary: #13795b;
+  --sg-primary-hover: #0e6249;
+  --sg-primary-soft: #e8f5ef;
+
+  --sg-background: #f6f7f9;
+  --sg-surface: #ffffff;
+  --sg-border: #e2e8f0;
+
+  --sg-text: #142438;
+  --sg-text-secondary: #475569;
+  --sg-text-muted: #64748b;
+
+  --sg-success: #15803d;
+  --sg-warning: #b45309;
+  --sg-danger: #b91c1c;
+
+  --sg-radius-sm: 6px;
+  --sg-radius-md: 10px;
+  --sg-radius-lg: 14px;
+
+  --sg-space-1: 4px;
+  --sg-space-2: 8px;
+  --sg-space-3: 12px;
+  --sg-space-4: 16px;
+  --sg-space-5: 20px;
+  --sg-space-6: 24px;
+  --sg-space-8: 32px;
+
+  --sg-sidebar-width: 256px;
+  --sg-header-height: 64px;
+
+  --sg-shadow-sm: 0 1px 3px rgb(20 36 56 / 6%);
+  --sg-font: "Segoe UI", system-ui, sans-serif;
+}

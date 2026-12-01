@@ -1,0 +1,65 @@
+﻿<section class="overview">
+  <div class="page-heading">
+    <span class="eyebrow">Inventory intelligence</span>
+
+    <h1>Inventory protection overview</h1>
+
+    <p>
+      Monitor inventory discrepancies, financial exposure
+      and recovered value.
+    </p>
+  </div>
+
+  <div class="metrics-grid">
+    @for (metric of metrics; track metric.label) {
+      <mat-card appearance="outlined" class="metric-card">
+        <mat-card-content>
+          <span class="metric-label">{{ metric.label }}</span>
+
+          <strong
+            class="metric-value"
+            [attr.data-tone]="metric.tone"
+          >
+            &mdash;
+          </strong>
+
+          <span class="metric-description">
+            {{ metric.description }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+    }
+  </div>
+
+  <mat-card appearance="outlined" class="welcome-card">
+    <mat-card-content>
+      <div class="welcome-icon" aria-hidden="true">
+        <svg viewBox="0 0 40 44">
+          <path
+            d="M20 2 37 9v13c0 10-7 17-17 21C10 39 3 32 3 22V9Z"
+            fill="#13795b"
+          />
+          <path
+            d="m11 22 6 6 12-14"
+            fill="none"
+            stroke="white"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+
+      <h2>Welcome to StockGuard</h2>
+
+      <p>
+        Your central workspace for inventory protection,
+        discrepancy investigation and financial recovery.
+      </p>
+
+      <span class="foundation-label">
+        Workspace foundation
+      </span>
+    </mat-card-content>
+  </mat-card>
+</section>

@@ -1,0 +1,138 @@
+﻿:host {
+  display: block;
+}
+
+.overview {
+  display: grid;
+  gap: 24px;
+}
+
+.eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--sg-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+}
+
+.page-heading h1 {
+  margin-bottom: 8px;
+  color: var(--sg-text);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.8px;
+  line-height: 1.25;
+}
+
+.page-heading p {
+  margin-bottom: 0;
+  color: var(--sg-text-secondary);
+  font-size: 14px;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.metric-card,
+.welcome-card {
+  border-color: var(--sg-border);
+  border-radius: var(--sg-radius-md);
+  background: var(--sg-surface);
+  box-shadow: var(--sg-shadow-sm);
+}
+
+.metric-card mat-card-content {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+
+.metric-label {
+  color: var(--sg-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.metric-value {
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.metric-value[data-tone="warning"] {
+  color: var(--sg-warning);
+}
+
+.metric-value[data-tone="danger"] {
+  color: var(--sg-danger);
+}
+
+.metric-value[data-tone="success"] {
+  color: var(--sg-success);
+}
+
+.metric-description {
+  color: var(--sg-text-muted);
+  font-size: 12px;
+}
+
+.welcome-card mat-card-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.welcome-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 20px;
+  border-radius: 18px;
+  background: var(--sg-primary-soft);
+}
+
+.welcome-icon svg {
+  width: 30px;
+  height: 34px;
+}
+
+.welcome-card h2 {
+  margin-bottom: 10px;
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.welcome-card p {
+  max-width: 440px;
+  margin-bottom: 20px;
+  color: var(--sg-text-secondary);
+}
+
+.foundation-label {
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: var(--sg-primary-soft);
+  color: var(--sg-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+@media (max-width: 1250px) {
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
