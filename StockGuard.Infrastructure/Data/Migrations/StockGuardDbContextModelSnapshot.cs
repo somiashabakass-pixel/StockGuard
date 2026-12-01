@@ -276,7 +276,14 @@ namespace StockGuard.Infrastructure.Data.Migrations
 
                     b.HasIndex("AuditRunId", "Severity");
 
-                    b.ToTable("audit_results", (string)null);
+                    b.ToTable("audit_results", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_audit_results_consistency", "(\n    (\n        \"Status\" = 'Match' AND\n        \"ShopifyQuantity\" IS NOT NULL AND\n        \"WarehouseQuantity\" IS NOT NULL AND\n        \"ShopifyQuantity\" = \"WarehouseQuantity\" AND\n        \"Difference\" IS NOT NULL AND\n        \"Difference\" = 0 AND\n        \"Severity\" = 'None'\n    )\n    OR\n    (\n        \"Status\" = 'Mismatch' AND\n        \"ShopifyQuantity\" IS NOT NULL AND\n        \"WarehouseQuantity\" IS NOT NULL AND\n        \"Difference\" IS NOT NULL AND\n        \"Difference\" <> 0 AND\n        \"Difference\"::bigint =\n            \"ShopifyQuantity\"::bigint -\n            \"WarehouseQuantity\"::bigint AND\n        \"Severity\" IN ('Low', 'Medium', 'High')\n    )\n    OR\n    (\n        \"Status\" = 'Missing from Shopify' AND\n        \"ShopifyQuantity\" IS NULL AND\n        \"WarehouseQuantity\" IS NOT NULL AND\n        \"Difference\" IS NULL AND\n        \"Severity\" = 'Missing'\n    )\n    OR\n    (\n        \"Status\" = 'Missing from Warehouse' AND\n        \"ShopifyQuantity\" IS NOT NULL AND\n        \"WarehouseQuantity\" IS NULL AND\n        \"Difference\" IS NULL AND\n        \"Severity\" = 'Missing'\n    )\n) IS TRUE");
+
+                            t.HasCheckConstraint("CK_audit_results_nonnegative_quantities", "(\"ShopifyQuantity\" IS NULL OR\n \"ShopifyQuantity\" >= 0) AND\n(\"WarehouseQuantity\" IS NULL OR\n \"WarehouseQuantity\" >= 0)");
+
+                            t.HasCheckConstraint("CK_audit_results_valid_sku", "\"SKU\" ~ '[^[:space:]]'");
+                        });
                 });
 
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.AuditRun", b =>
@@ -340,7 +347,16 @@ namespace StockGuard.Infrastructure.Data.Migrations
 
                     b.HasIndex("OrganizationId", "WarehouseId");
 
-                    b.ToTable("audit_runs", (string)null);
+                    b.ToTable("audit_runs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_audit_runs_completed_timestamp", "\"Status\" <> 'Completed' OR\n\"CompletedAtUtc\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_audit_runs_nonnegative_counts", "\"TotalProducts\" >= 0 AND\n\"MatchingProducts\" >= 0 AND\n\"MismatchedProducts\" >= 0 AND\n\"MissingProducts\" >= 0 AND\n\"TotalUnitsDiscrepancy\" >= 0");
+
+                            t.HasCheckConstraint("CK_audit_runs_summary_consistency", "\"TotalProducts\"::bigint =\n    \"MatchingProducts\"::bigint +\n    \"MismatchedProducts\"::bigint +\n    \"MissingProducts\"::bigint");
+
+                            t.HasCheckConstraint("CK_audit_runs_timestamp_order", "\"CompletedAtUtc\" IS NULL OR\n\"CompletedAtUtc\" >= \"StartedAtUtc\"");
+                        });
                 });
 
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.Organization", b =>

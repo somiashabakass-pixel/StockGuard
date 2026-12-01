@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using StockGuard.Infrastructure.Data.Entities;
 
@@ -10,7 +10,41 @@ public class AuditRunConfiguration
     public void Configure(
         EntityTypeBuilder<AuditRun> builder)
     {
-        builder.ToTable("audit_runs");
+        builder.ToTable("audit_runs", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_audit_runs_nonnegative_counts",
+                """
+                "TotalProducts" >= 0 AND
+                "MatchingProducts" >= 0 AND
+                "MismatchedProducts" >= 0 AND
+                "MissingProducts" >= 0 AND
+                "TotalUnitsDiscrepancy" >= 0
+                """);
+
+            table.HasCheckConstraint(
+                "CK_audit_runs_summary_consistency",
+                """
+                "TotalProducts"::bigint =
+                    "MatchingProducts"::bigint +
+                    "MismatchedProducts"::bigint +
+                    "MissingProducts"::bigint
+                """);
+
+            table.HasCheckConstraint(
+                "CK_audit_runs_timestamp_order",
+                """
+                "CompletedAtUtc" IS NULL OR
+                "CompletedAtUtc" >= "StartedAtUtc"
+                """);
+
+            table.HasCheckConstraint(
+                "CK_audit_runs_completed_timestamp",
+                """
+                "Status" <> 'Completed' OR
+                "CompletedAtUtc" IS NOT NULL
+                """);
+        });
 
         builder.HasKey(x => x.Id);
 
