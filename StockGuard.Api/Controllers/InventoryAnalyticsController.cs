@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockGuard.Api.Services.Authorization;
 using StockGuard.Core.Models.Analytics;
@@ -110,6 +110,16 @@ public sealed class InventoryAnalyticsController : ControllerBase
                 query,
                 cancellationToken);
 
+        var severity =
+            await _analytics.GetSeveritySummaryAsync(
+                query,
+                cancellationToken);
+
+        var pairPerformance =
+            await _analytics.GetPairPerformanceAsync(
+                query,
+                cancellationToken);
+
         var financial =
             await _analytics.GetFinancialSummaryAsync(
                 query,
@@ -122,6 +132,8 @@ public sealed class InventoryAnalyticsController : ControllerBase
             hasData = summary is not null,
             latestAudit = summary,
             consolidatedInventory,
+            severity,
+            pairPerformance,
             financial
         });
     }

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using StockGuard.Core.Models.Analytics;
 using StockGuard.Infrastructure.Data.Entities;
 
@@ -487,4 +487,106 @@ public sealed class InventoryAnalyticsService
         return summary;
     }
 
+
+    public async Task<InventorySeveritySummary>
+        GetSeveritySummaryAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var latestAuditIds =
+            CreateLatestAuditPerPairQuery(query)
+                .Select(audit => audit.Id);
+
+        var counts = await _context
+            .Set<AuditResultEntity>()
+            .AsNoTracking()
+            .Where(result =>
+                latestAuditIds.Contains(result.AuditRunId))
+            .GroupBy(result => result.Severity)
+            .Select(group => new
+            {
+                Severity = group.Key,
+                Count = group.LongCount()
+            })
+            .ToListAsync(cancellationToken);
+
+        long high = 0;
+        long medium = 0;
+        long low = 0;
+        long missing = 0;
+        long matching = 0;
+        long unclassified = 0;
+
+        foreach (var item in counts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            switch (item.Severity)
+            {
+                case "High":
+                    high = item.Count;
+                    break;
+
+                case "Medium":
+                    medium = item.Count;
+                    break;
+
+                case "Low":
+                    low = item.Count;
+                    break;
+
+                case "Missing":
+                    missing = item.Count;
+                    break;
+
+                case "None":
+                    matching = item.Count;
+                    break;
+
+                default:
+                    unclassified = checked(
+                        unclassified + item.Count);
+                    break;
+            }
+        }
+
+        return new InventorySeveritySummary(
+            high,
+            medium,
+            low,
+            missing,
+            matching,
+            unclassified);
+    }
+
+    public async Task<IReadOnlyList<InventoryPairPerformance>>
+        GetPairPerformanceAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var rows = await CreateLatestAuditPerPairQuery(query)
+            .OrderBy(audit => audit.Store.Name)
+            .ThenBy(audit => audit.Warehouse.Name)
+            .ThenBy(audit => audit.StoreId)
+            .ThenBy(audit => audit.WarehouseId)
+            .Select(audit => new InventoryPairPerformance(
+                audit.Id,
+                audit.StoreId,
+                audit.Store.Name,
+                audit.WarehouseId,
+                audit.Warehouse.Name,
+                audit.CompletedAtUtc!.Value,
+                audit.TotalProducts,
+                audit.MatchingProducts,
+                audit.MismatchedProducts,
+                audit.MissingProducts,
+                audit.TotalUnitsDiscrepancy))
+            .ToListAsync(cancellationToken);
+
+        return rows.AsReadOnly();
+    }
 }

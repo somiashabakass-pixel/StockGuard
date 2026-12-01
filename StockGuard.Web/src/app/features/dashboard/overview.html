@@ -1,65 +1,776 @@
 ﻿<section class="overview">
   <div class="page-heading">
     <span class="eyebrow">Inventory intelligence</span>
-
     <h1>Inventory protection overview</h1>
 
     <p>
       Monitor inventory discrepancies, financial exposure
       and recovered value.
     </p>
+
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="analytics.status() === 'loading'"
+      (click)="analytics.refresh()"
+    >
+      Refresh analytics
+    </button>
   </div>
 
-  <div class="metrics-grid">
-    @for (metric of metrics; track metric.label) {
-      <mat-card appearance="outlined" class="metric-card">
-        <mat-card-content>
-          <span class="metric-label">{{ metric.label }}</span>
-
-          <strong
-            class="metric-value"
-            [attr.data-tone]="metric.tone"
-          >
-            &mdash;
-          </strong>
-
-          <span class="metric-description">
-            {{ metric.description }}
-          </span>
+  @switch (analytics.status()) {
+    @case ('loading') {
+      <mat-card appearance="outlined" class="welcome-card">
+        <mat-card-content role="status">
+          <mat-spinner diameter="36"></mat-spinner>
+          <h2>Loading analytics</h2>
+          <p>Retrieving your organization's inventory information.</p>
         </mat-card-content>
       </mat-card>
     }
-  </div>
 
-  <mat-card appearance="outlined" class="welcome-card">
-    <mat-card-content>
-      <div class="welcome-icon" aria-hidden="true">
-        <svg viewBox="0 0 40 44">
-          <path
-            d="M20 2 37 9v13c0 10-7 17-17 21C10 39 3 32 3 22V9Z"
-            fill="#13795b"
-          />
-          <path
-            d="m11 22 6 6 12-14"
-            fill="none"
-            stroke="white"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
+    @case ('forbidden') {
+      <mat-card appearance="outlined" class="welcome-card">
+        <mat-card-content role="alert">
+          <h2>Access restricted</h2>
+          <p>{{ analytics.error() }}</p>
+        </mat-card-content>
+      </mat-card>
+    }
 
-      <h2>Welcome to StockGuard</h2>
+    @case ('error') {
+      <mat-card appearance="outlined" class="welcome-card">
+        <mat-card-content role="alert">
+          <h2>Analytics unavailable</h2>
+          <p>{{ analytics.error() }}</p>
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="analytics.refresh()"
+          >
+            Try again
+          </button>
+        </mat-card-content>
+      </mat-card>
+    }
 
-      <p>
-        Your central workspace for inventory protection,
-        discrepancy investigation and financial recovery.
-      </p>
+    @case ('idle') {
+      <p role="status">Select an organization to view analytics.</p>
+    }
 
-      <span class="foundation-label">
-        Workspace foundation
-      </span>
-    </mat-card-content>
-  </mat-card>
+    @case ('ready') {
+      <section aria-label="Key performance indicators">
+        <div class="metrics-grid primary-kpi-grid">
+          <mat-card appearance="outlined" class="metric-card">
+            <mat-card-content>
+              <span class="metric-label">Potential loss</span>
+
+              @for (
+                currency of financial()?.currencies ?? [];
+                track currency.currencyCode
+              ) {
+                <strong class="metric-value" data-tone="warning">
+                  {{ formatMoney(currency.potentialLossAmount, currency.currencyCode) }}
+                </strong>
+              } @empty {
+                <strong class="metric-value" data-tone="warning">
+                  &mdash;
+                </strong>
+              }
+
+              <span class="metric-description">
+                Recorded potential inventory losses
+              </span>
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card appearance="outlined" class="metric-card">
+            <mat-card-content>
+              <span class="metric-label">Confirmed loss</span>
+
+              @for (
+                currency of financial()?.currencies ?? [];
+                track currency.currencyCode
+              ) {
+                <strong class="metric-value" data-tone="danger">
+                  {{ formatMoney(currency.confirmedLossAmount, currency.currencyCode) }}
+                </strong>
+              } @empty {
+                <strong class="metric-value" data-tone="danger">
+                  &mdash;
+                </strong>
+              }
+
+              <span class="metric-description">
+                Losses supported by verified evidence
+              </span>
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card appearance="outlined" class="metric-card">
+            <mat-card-content>
+              <span class="metric-label">Money recovered</span>
+
+              @for (
+                currency of financial()?.currencies ?? [];
+                track currency.currencyCode
+              ) {
+                <strong class="metric-value" data-tone="success">
+                  {{ formatMoney(currency.recoveredAmount, currency.currencyCode) }}
+                </strong>
+              } @empty {
+                <strong class="metric-value" data-tone="success">
+                  &mdash;
+                </strong>
+              }
+
+              <span class="metric-description">
+                Verified financial recoveries
+              </span>
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card appearance="outlined" class="metric-card">
+            <mat-card-content>
+              <span class="metric-label">Inventory accuracy</span>
+
+              <strong class="metric-value">
+                @if (
+                  inventory()?.inventoryAccuracyPercentage != null
+                ) {
+                  {{ inventory()?.inventoryAccuracyPercentage | number:'1.0-2' }}%
+                } @else {
+                  &mdash;
+                }
+              </strong>
+
+              <span class="metric-description">
+                Matching inventory comparisons
+              </span>
+            </mat-card-content>
+          </mat-card>
+        </div>
+
+        @if (!inventory()?.hasData && !financial()?.hasData) {
+          <p class="dashboard-data-notice" role="status">
+            Your dashboard is ready. Metrics will populate
+            as inventory audits and financial records become available.
+          </p>
+        }
+      </section>
+
+      <section
+        class="analytics-chart-grid"
+        aria-label="Inventory discrepancy analytics">
+
+        <mat-card
+          appearance="outlined"
+          class="analytics-chart-card">
+
+          <mat-card-content>
+            <h2>Discrepancy distribution</h2>
+
+            <p class="chart-description">
+              Latest completed inventory comparisons
+              across audited store and warehouse pairs.
+            </p>
+
+            <div class="distribution-chart">
+              <svg
+                viewBox="0 0 160 160"
+                role="img"
+                aria-label="Inventory accuracy distribution">
+
+                <circle
+                  cx="80"
+                  cy="80"
+                  r="60"
+                  class="donut-track"
+                  fill="none"
+                  stroke-width="18" />
+
+                @for (
+                  segment of distributionSegments();
+                  track segment.label
+                ) {
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r="60"
+                    pathLength="100"
+                    fill="none"
+                    stroke-width="18"
+                    transform="rotate(-90 80 80)"
+                    [attr.data-tone]="segment.tone"
+                    [attr.stroke-dasharray]="
+                      segment.percentage + ' ' +
+                      (100 - segment.percentage)
+                    "
+                    [attr.stroke-dashoffset]="segment.offset" />
+                }
+
+                <text
+                  x="80"
+                  y="77"
+                  text-anchor="middle"
+                  class="donut-value">
+
+                  @if (
+                    inventory()?.inventoryAccuracyPercentage != null
+                  ) {
+                    {{ inventory()?.inventoryAccuracyPercentage
+                       | number:'1.0-2' }}%
+                  } @else {
+                    &mdash;
+                  }
+                </text>
+
+                <text
+                  x="80"
+                  y="96"
+                  text-anchor="middle"
+                  class="donut-label">
+                  Accuracy
+                </text>
+              </svg>
+            </div>
+
+            <div class="chart-legend">
+              @for (
+                segment of distributionSegments();
+                track segment.label
+              ) {
+                <div class="chart-legend-row">
+                  <span
+                    class="chart-dot"
+                    [attr.data-tone]="segment.tone">
+                  </span>
+
+                  <span>{{ segment.label }}</span>
+
+                  <strong>
+                    {{ segment.count | number }}
+                  </strong>
+
+                  <span class="chart-percentage">
+                    {{ segment.percentage | number:'1.0-2' }}%
+                  </span>
+                </div>
+              } @empty {
+                <p class="chart-empty">
+                  No completed inventory comparisons available.
+                </p>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card
+          appearance="outlined"
+          class="analytics-chart-card">
+
+          <mat-card-content>
+            <h2>Discrepancy severity</h2>
+
+            <p class="chart-description">
+              Distribution of persisted discrepancy results
+              by risk classification.
+            </p>
+
+            @if (severity()?.hasData) {
+              <div class="severity-chart">
+                @for (
+                  row of severityRows();
+                  track row.label
+                ) {
+                  <div class="severity-row">
+                    <div class="severity-heading">
+                      <span>{{ row.label }}</span>
+
+                      <strong>
+                        {{ row.count | number }}
+                        ({{ row.percentage | number:'1.0-2' }}%)
+                      </strong>
+                    </div>
+
+                    <div
+                      class="severity-track"
+                      aria-hidden="true">
+
+                      <div
+                        class="severity-fill"
+                        [attr.data-tone]="row.tone"
+                        [style.width.%]="row.percentage">
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+
+              <p class="chart-description">
+                Percentages represent discrepancies only,
+                excluding matching inventory results.
+              </p>
+
+              @if (
+                inventory()?.hasData &&
+                severity()?.totalResultCount !==
+                  inventory()?.totalProductComparisons
+              ) {
+                <p class="chart-data-warning" role="status">
+                  Result counts differ from the inventory
+                  summary. Refresh to obtain updated analytics.
+                </p>
+              }
+            } @else {
+              <div class="severity-chart">
+                @for (
+                  label of ['High risk', 'Medium risk',
+                            'Low risk', 'Missing'];
+                  track label
+                ) {
+                  <div class="severity-row">
+                    <div class="severity-heading">
+                      <span>{{ label }}</span>
+                      <strong>&mdash;</strong>
+                    </div>
+
+                    <div
+                      class="severity-track"
+                      aria-hidden="true">
+                    </div>
+                  </div>
+                }
+              </div>
+
+              <p class="chart-empty">
+                No classified audit results available.
+              </p>
+            }
+          </mat-card-content>
+        </mat-card>
+      </section>
+
+      <section aria-label="Store and warehouse performance">
+        <mat-card
+          appearance="outlined"
+          class="pair-performance-card">
+
+          <mat-card-content>
+            <h2>Store and warehouse performance</h2>
+
+            <p class="chart-description">
+              Compare inventory accuracy across the latest
+              completed audits for each store and warehouse pair.
+            </p>
+
+            @if (
+              analytics.summary()?.pairPerformance;
+              as pairs
+            ) {
+              @if (pairs.length > 0) {
+                <div
+                  class="performance-table-container"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Store and warehouse comparison table">
+
+                  <table class="performance-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Store / Warehouse</th>
+                        <th scope="col">Accuracy</th>
+                        <th scope="col">Comparisons</th>
+                        <th scope="col">Mismatched</th>
+                        <th scope="col">Missing</th>
+                        <th scope="col">Unit discrepancy</th>
+                        <th scope="col">Last audit</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      @for (pair of pairs; track pair.auditId) {
+                        <tr>
+                          <th scope="row">
+                            <strong>{{ pair.storeName }}</strong>
+                            <span class="warehouse-name">
+                              {{ pair.warehouseName }}
+                            </span>
+                          </th>
+
+                          <td>
+                            @if (
+                              pair.inventoryAccuracyPercentage !== null
+                            ) {
+                              <div class="pair-accuracy">
+                                <strong>
+                                  {{ pair.inventoryAccuracyPercentage
+                                     | number:'1.0-2' }}%
+                                </strong>
+
+                                <div
+                                  class="pair-accuracy-track"
+                                  aria-hidden="true">
+
+                                  <div
+                                    class="pair-accuracy-fill"
+                                    [style.width.%]="
+                                      pair.inventoryAccuracyPercentage
+                                    ">
+                                  </div>
+                                </div>
+                              </div>
+                            } @else {
+                              &mdash;
+                            }
+                          </td>
+
+                          <td>
+                            {{ pair.totalProductComparisons | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.mismatchedProductComparisons | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.missingProductComparisons | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.totalUnitsDiscrepancy | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.completedAtUtc | date:'mediumDate' }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <p class="chart-empty">
+                  No completed store and warehouse audits
+                  are available.
+                </p>
+              }
+            } @else {
+              <p class="chart-empty">
+                Performance comparison data is unavailable.
+              </p>
+            }
+          </mat-card-content>
+        </mat-card>
+      </section>
+
+
+      @if (inventory(); as data) {
+        <section aria-labelledby="inventory-heading">
+          <h2 id="inventory-heading">Inventory performance</h2>
+
+          @if (data.hasData) {
+            <p class="metric-description">
+              Latest completed audit per store and warehouse pair.
+            </p>
+
+            <div class="metrics-grid">
+              <mat-card appearance="outlined" class="metric-card">
+                <mat-card-content>
+                  <span class="metric-label">Inventory accuracy</span>
+                  <strong class="metric-value">
+                    @if (data.inventoryAccuracyPercentage !== null) {
+                      {{ data.inventoryAccuracyPercentage | number:'1.0-2' }}%
+                    } @else {
+                      Unavailable
+                    }
+                  </strong>
+                  <span class="metric-description">
+                    Matching inventory comparisons
+                  </span>
+                </mat-card-content>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="metric-card">
+                <mat-card-content>
+                  <span class="metric-label">Product comparisons</span>
+                  <strong class="metric-value">
+                    {{ data.totalProductComparisons | number }}
+                  </strong>
+                  <span class="metric-description">
+                    Across {{ data.auditedStoreWarehousePairCount | number }}
+                    audited pairs
+                  </span>
+                </mat-card-content>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="metric-card">
+                <mat-card-content>
+                  <span class="metric-label">Mismatched comparisons</span>
+                  <strong class="metric-value" data-tone="warning">
+                    {{ data.mismatchedProductComparisons | number }}
+                  </strong>
+                  <span class="metric-description">
+                    {{ data.totalUnitsDiscrepancy | number }}
+                    units of absolute mismatch
+                  </span>
+                </mat-card-content>
+              </mat-card>
+
+              <mat-card appearance="outlined" class="metric-card">
+                <mat-card-content>
+                  <span class="metric-label">Missing comparisons</span>
+                  <strong class="metric-value" data-tone="danger">
+                    {{ data.missingProductComparisons | number }}
+                  </strong>
+                  <span class="metric-description">
+                    Products absent from one inventory source
+                  </span>
+                </mat-card-content>
+              </mat-card>
+            </div>
+
+            <p class="metric-description">
+              Latest audit:
+              {{ data.latestSelectedAuditCompletedAtUtc | date:'medium' }}
+            </p>
+          } @else {
+            <mat-card appearance="outlined" class="welcome-card">
+              <mat-card-content>
+                <h2>No completed audits</h2>
+                <p>
+                  Inventory metrics will appear when completed
+                  audit results are available.
+                </p>
+              </mat-card-content>
+            </mat-card>
+          }
+        </section>
+      }
+
+      @if (financial(); as data) {
+        <section aria-labelledby="financial-heading">
+          <h2 id="financial-heading">Financial intelligence</h2>
+
+          @if (data.hasData) {
+            <p class="metric-description">
+              {{ data.financialCaseCount | number }} financial cases.
+              {{ data.valuedExposureCount | number }} of
+              {{ data.totalExposureCount | number }} recorded
+              exposures have valuations.
+            </p>
+
+            @for (currency of financialCharts(); track currency.currencyCode) {
+              <h3>{{ currency.currencyCode }}</h3>
+
+              <div class="analytics-chart-grid financial-chart-grid">
+
+                <mat-card
+                  appearance="outlined"
+                  class="analytics-chart-card">
+
+                  <mat-card-content>
+                    <h2>Financial exposure and recovery</h2>
+
+                    <p class="chart-description">
+                      Recorded financial amounts in
+                      {{ currency.currencyCode }}.
+                      These measures are not additive.
+                    </p>
+
+                    <div class="severity-chart">
+                      @for (
+                        item of currency.amounts;
+                        track item.label
+                      ) {
+                        <div class="severity-row">
+                          <div class="severity-heading">
+                            <span>{{ item.label }}</span>
+
+                            <strong>
+                              {{ formatMoney(
+                                item.amount,
+                                currency.currencyCode
+                              ) }}
+                            </strong>
+                          </div>
+
+                          <div
+                            class="severity-track"
+                            aria-hidden="true">
+
+                            @if (item.amount !== null) {
+                              <div
+                                class="severity-fill"
+                                [attr.data-tone]="item.tone"
+                                [style.width.%]="item.percentage">
+                              </div>
+                            }
+                          </div>
+
+                          <span class="chart-description">
+                            {{ item.coverage }}
+                          </span>
+                        </div>
+                      }
+                    </div>
+                  </mat-card-content>
+                </mat-card>
+
+                <mat-card
+                  appearance="outlined"
+                  class="analytics-chart-card">
+
+                  <mat-card-content>
+                    <h2>Recovery progress</h2>
+
+                    <p class="chart-description">
+                      Verified recoveries relative to
+                      recorded recoverable losses.
+                    </p>
+
+                    <div class="distribution-chart">
+                      <svg
+                        viewBox="0 0 160 160"
+                        role="img"
+                        aria-label="Financial recovery progress">
+
+                        <circle
+                          cx="80"
+                          cy="80"
+                          r="60"
+                          class="donut-track"
+                          fill="none"
+                          stroke-width="18" />
+
+                        @if (
+                          currency.recoveryRatePercentage !== null
+                        ) {
+                          <circle
+                            cx="80"
+                            cy="80"
+                            r="60"
+                            pathLength="100"
+                            fill="none"
+                            stroke-width="18"
+                            data-tone="recovered"
+                            transform="rotate(-90 80 80)"
+                            [attr.stroke-dasharray]="
+                              currency.recoveryRatePercentage + ' ' +
+                              (100 - currency.recoveryRatePercentage)
+                            " />
+                        }
+
+                        <text
+                          x="80"
+                          y="77"
+                          text-anchor="middle"
+                          class="donut-value">
+
+                          @if (
+                            currency.recoveryRatePercentage !== null
+                          ) {
+                            {{ currency.recoveryRatePercentage
+                               | number:'1.0-2' }}%
+                          } @else {
+                            &mdash;
+                          }
+                        </text>
+
+                        <text
+                          x="80"
+                          y="96"
+                          text-anchor="middle"
+                          class="donut-label">
+                          Recovered
+                        </text>
+                      </svg>
+                    </div>
+
+                    <div class="recovery-detail">
+                      <span class="metric-label">
+                        Recorded outstanding recovery
+                      </span>
+
+                      <strong class="metric-value">
+                        {{ formatMoney(
+                          currency.outstandingRecoveryAmount,
+                          currency.currencyCode
+                        ) }}
+                      </strong>
+
+                      <div class="severity-heading">
+                        <span>Recoverable amount</span>
+                        <strong>
+                          {{ formatMoney(
+                            currency.recoverableAmount,
+                            currency.currencyCode
+                          ) }}
+                        </strong>
+                      </div>
+
+                      <div class="severity-heading">
+                        <span>Verified recovery</span>
+                        <strong>
+                          {{ formatMoney(
+                            currency.recoveredAmount,
+                            currency.currencyCode
+                          ) }}
+                        </strong>
+                      </div>
+
+                      @if (
+                        currency.casesWithRecoverableAmount <
+                          currency.financialCaseCount
+                      ) {
+                        <p class="chart-description">
+                          Recoverable amounts are incomplete.
+                          Outstanding recovery reflects only
+                          cases with recorded recoverable amounts.
+                        </p>
+                      }
+
+                      @if (
+                        currency.casesWithRecoveryIntegrityIssues > 0
+                      ) {
+                        <p class="chart-data-warning" role="status">
+                          {{ currency.casesWithRecoveryIntegrityIssues
+                             | number }}
+                          financial cases require recovery
+                          reconciliation.
+                        </p>
+                      }
+
+                      @if (
+                        currency.recoveryRatePercentage === null
+                      ) {
+                        <p class="chart-description">
+                          Recovery rate is unavailable because
+                          complete, consistent recovery data
+                          with a positive recoverable amount
+                          is required.
+                        </p>
+                      }
+                    </div>
+                  </mat-card-content>
+                </mat-card>
+              </div>
+            } @empty {
+              <p>No valued financial exposures are available.</p>
+            }
+          } @else {
+            <mat-card appearance="outlined" class="welcome-card">
+              <mat-card-content>
+                <h2>No financial records available</h2>
+                <p>
+                  Financial metrics require recorded valuations,
+                  loss cases or recovery evidence.
+                </p>
+              </mat-card-content>
+            </mat-card>
+          }
+        </section>
+      }
+    }
+  }
 </section>

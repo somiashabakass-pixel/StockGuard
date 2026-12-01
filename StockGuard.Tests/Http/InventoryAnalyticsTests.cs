@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -372,6 +372,107 @@ public sealed class InventoryAnalyticsTests
 
                 var financialResponse = await ReadAsync(route);
 
+                var severity = financialResponse
+                    .GetProperty("severity");
+
+                Assert.True(
+                    severity.GetProperty("hasData").GetBoolean());
+
+                Assert.Equal(
+                    1L,
+                    severity.GetProperty("highRiskCount").GetInt64());
+
+                Assert.Equal(
+                    1L,
+                    severity.GetProperty("totalResultCount").GetInt64());
+
+                foreach (var property in new[]
+                {
+                    "mediumRiskCount",
+                    "lowRiskCount",
+                    "missingCount",
+                    "matchingCount",
+                    "unclassifiedCount"
+                })
+                {
+                    Assert.Equal(
+                        0L,
+                        severity.GetProperty(property).GetInt64());
+                }
+
+                var pairs = financialResponse
+                    .GetProperty("pairPerformance")
+                    .EnumerateArray()
+                    .ToArray();
+
+                Assert.Equal(2, pairs.Length);
+
+                var primaryPair = Assert.Single(
+                    pairs,
+                    item => item.GetProperty("warehouseId")
+                        .GetGuid() == firstWarehouse.Id);
+
+                var additionalPair = Assert.Single(
+                    pairs,
+                    item => item.GetProperty("warehouseId")
+                        .GetGuid() == additionalWarehouse.Id);
+
+                Assert.Equal(
+                    latest.Id,
+                    primaryPair.GetProperty("auditId").GetGuid());
+
+                Assert.Equal(
+                    firstStore.Id,
+                    primaryPair.GetProperty("storeId").GetGuid());
+
+                Assert.Equal(
+                    firstStore.Name,
+                    primaryPair.GetProperty("storeName").GetString());
+
+                Assert.Equal(
+                    firstWarehouse.Name,
+                    primaryPair.GetProperty("warehouseName").GetString());
+
+                Assert.Equal(
+                    1000L,
+                    primaryPair.GetProperty("totalProductComparisons")
+                        .GetInt64());
+
+                Assert.Equal(
+                    965L,
+                    primaryPair.GetProperty("matchingProductComparisons")
+                        .GetInt64());
+
+                Assert.Equal(
+                    25L,
+                    primaryPair.GetProperty("mismatchedProductComparisons")
+                        .GetInt64());
+
+                Assert.Equal(
+                    10L,
+                    primaryPair.GetProperty("missingProductComparisons")
+                        .GetInt64());
+
+                Assert.Equal(
+                    87L,
+                    primaryPair.GetProperty("totalUnitsDiscrepancy")
+                        .GetInt64());
+
+                Assert.Equal(
+                    96.50m,
+                    primaryPair.GetProperty("inventoryAccuracyPercentage")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    additionalAudit.Id,
+                    additionalPair.GetProperty("auditId").GetGuid());
+
+                Assert.Equal(
+                    90m,
+                    additionalPair.GetProperty("inventoryAccuracyPercentage")
+                        .GetDecimal());
+
+
                 var financial =
                     financialResponse.GetProperty("financial");
 
@@ -473,6 +574,20 @@ public sealed class InventoryAnalyticsTests
                 var filteredFinancial = await ReadAsync(
                     $"{route}?warehouseId={additionalWarehouse.Id:D}");
 
+                var filteredPairs = filteredFinancial
+                    .GetProperty("pairPerformance")
+                    .EnumerateArray()
+                    .ToArray();
+
+                Assert.Equal(
+                    additionalAudit.Id,
+                    Assert.Single(filteredPairs)
+                        .GetProperty("auditId").GetGuid());
+
+                Assert.False(
+                    filteredFinancial.GetProperty("severity")
+                        .GetProperty("hasData").GetBoolean());
+
                 var filteredCurrencies = filteredFinancial
                     .GetProperty("financial")
                     .GetProperty("currencies")
@@ -564,6 +679,16 @@ public sealed class InventoryAnalyticsTests
                 historical.GetProperty("latestAudit")
                     .GetProperty("auditId").GetGuid());
 
+            var historicalPairs = historical
+                .GetProperty("pairPerformance")
+                .EnumerateArray()
+                .ToArray();
+
+            Assert.Equal(
+                older.Id,
+                Assert.Single(historicalPairs)
+                    .GetProperty("auditId").GetGuid());
+
             foreach (var filter in new[]
             {
                 $"storeId={secondStore.Id:D}",
@@ -579,6 +704,16 @@ public sealed class InventoryAnalyticsTests
                 Assert.Equal(
                     JsonValueKind.Null,
                     empty.GetProperty("latestAudit").ValueKind);
+
+                Assert.Equal(
+                    0,
+                    empty.GetProperty("pairPerformance")
+                        .GetArrayLength());
+
+                Assert.False(
+                    empty.GetProperty("severity")
+                        .GetProperty("hasData").GetBoolean());
+
             }
 
             using var invalid = await session.Client.GetAsync(
