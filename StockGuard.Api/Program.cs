@@ -1,4 +1,4 @@
-﻿using StockGuard.Api.Services.Auth;
+using StockGuard.Api.Services.Auth;
 using Microsoft.AspNetCore.Identity;
 using StockGuard.Infrastructure.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -167,6 +167,8 @@ builder.Services.AddScoped<AuditHistoryService>(sp =>
         sp.GetRequiredService<DbContextOptions<StockGuardDbContext>>()));
 
 builder.Services.AddScoped<CsvUploadService>();
+
+builder.Services.AddScoped<InventoryAnalyticsService>();
 
 StockGuard.Api.Services.Auth.AuthenticationRateLimiting
     .AddAuthenticationRateLimiting(

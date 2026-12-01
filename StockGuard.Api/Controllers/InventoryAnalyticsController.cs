@@ -1,0 +1,116 @@
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using StockGuard.Api.Services.Authorization;
+using StockGuard.Core.Models.Analytics;
+using StockGuard.Infrastructure.Data;
+
+namespace StockGuard.Api.Controllers;
+
+[ApiController]
+[Route("api/organizations/{organizationId:guid}/analytics/inventory")]
+[Authorize(Policy = "Organization.ViewDashboard")]
+[Authorize(Policy = "Organization.ViewAuditReports")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class InventoryAnalyticsController : ControllerBase
+{
+    private readonly InventoryAnalyticsService _analytics;
+    private readonly OrganizationContextResolver _resolver;
+    private readonly OrganizationPermissionService _permissions;
+
+    public InventoryAnalyticsController(
+        InventoryAnalyticsService analytics,
+        OrganizationContextResolver resolver,
+        OrganizationPermissionService permissions)
+    {
+        _analytics = analytics;
+        _resolver = resolver;
+        _permissions = permissions;
+    }
+
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary(
+        Guid organizationId,
+        [FromQuery] Guid? storeId = null,
+        [FromQuery] Guid? warehouseId = null,
+        [FromQuery] DateTimeOffset? fromUtc = null,
+        [FromQuery] DateTimeOffset? toUtcExclusive = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Pragma"] = "no-cache";
+
+        if (!Request.IsHttps)
+        {
+            return Unauthorized();
+        }
+
+        if (Request.Headers.TryGetValue(
+                "Sec-Fetch-Site", out var fetchSite))
+        {
+            if (fetchSite.Count != 1 ||
+                !string.Equals(
+                    fetchSite[0],
+                    "same-origin",
+                    StringComparison.Ordinal))
+            {
+                return StatusCode(403);
+            }
+        }
+
+        if (organizationId == Guid.Empty)
+        {
+            return StatusCode(403);
+        }
+
+        var verified = await _resolver.ResolveAsync(
+            HttpContext,
+            organizationId,
+            cancellationToken);
+
+        if (verified is null ||
+            verified.OrganizationId != organizationId ||
+            !_permissions.HasPermission(
+                verified,
+                OrganizationPermission.ViewDashboard) ||
+            !_permissions.HasPermission(
+                verified,
+                OrganizationPermission.ViewAuditReports))
+        {
+            return StatusCode(403);
+        }
+
+        var query = new InventoryAnalyticsQuery(
+            verified.OrganizationId,
+            storeId,
+            warehouseId,
+            fromUtc?.UtcDateTime,
+            toUtcExclusive?.UtcDateTime);
+
+        try
+        {
+            query.Validate();
+        }
+        catch (ArgumentException exception)
+        {
+            ModelState.AddModelError(
+                exception.ParamName ?? "query",
+                exception.Message);
+
+            return ValidationProblem(ModelState);
+        }
+
+        var summary = await _analytics.GetLatestAuditAsync(
+            query,
+            cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Ok(new
+        {
+            hasData = summary is not null,
+            latestAudit = summary
+        });
+    }
+}
