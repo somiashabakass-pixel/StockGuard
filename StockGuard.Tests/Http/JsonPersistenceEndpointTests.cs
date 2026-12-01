@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +21,13 @@ public class JsonPersistenceEndpointTests
         _factory.VerifyDatabaseIsolation();
     }
 
-    [Fact]
-    public async Task Save_ValidInventory_PersistsAuditAndHistory()
+    [Theory]
+    [InlineData(75, 60, 23L)]
+    [InlineData(int.MaxValue, 0, 2147483655L)]
+    public async Task Save_ValidInventory_PersistsAuditAndHistory(
+        int shopifyQuantity,
+        int warehouseQuantity,
+        long expectedDiscrepancy)
     {
         await HttpTestData.InitializeAsync();
 
@@ -43,13 +48,13 @@ public class JsonPersistenceEndpointTests
                 {
                     new { sku = $"{prefix}-001", quantity = 100 },
                     new { sku = $"{prefix}-002", quantity = 50 },
-                    new { sku = $"{prefix}-003", quantity = 75 }
+                    new { sku = $"{prefix}-003", quantity = shopifyQuantity }
                 },
                 warehouseInventory = new[]
                 {
                     new { sku = $"{prefix}-001", quantity = 92 },
                     new { sku = $"{prefix}-002", quantity = 50 },
-                    new { sku = $"{prefix}-003", quantity = 60 },
+                    new { sku = $"{prefix}-003", quantity = warehouseQuantity },
                     new { sku = $"{prefix}-004", quantity = 40 }
                 }
             };
@@ -88,8 +93,7 @@ public class JsonPersistenceEndpointTests
             Assert.Equal(1,
                 root.GetProperty("missingProducts").GetInt32());
 
-            Assert.Equal(23,
-                root.GetProperty("totalUnitsDiscrepancy").GetInt32());
+            Assert.Equal(expectedDiscrepancy, root.GetProperty("totalUnitsDiscrepancy").GetInt64());
 
             await using var context =
                 TestDatabase.CreateContext();
@@ -115,7 +119,7 @@ public class JsonPersistenceEndpointTests
             Assert.Equal(1, savedAudit.MatchingProducts);
             Assert.Equal(2, savedAudit.MismatchedProducts);
             Assert.Equal(1, savedAudit.MissingProducts);
-            Assert.Equal(23, savedAudit.TotalUnitsDiscrepancy);
+            Assert.Equal(expectedDiscrepancy, savedAudit.TotalUnitsDiscrepancy);
 
             Assert.Equal(
                 completedAtUtc,
@@ -160,10 +164,7 @@ public class JsonPersistenceEndpointTests
                 historyAudit.GetProperty("totalProducts")
                     .GetInt32());
 
-            Assert.Equal(
-                23,
-                historyAudit.GetProperty("totalUnitsDiscrepancy")
-                    .GetInt32());
+            Assert.Equal(expectedDiscrepancy, historyAudit.GetProperty("totalUnitsDiscrepancy").GetInt64());
 
             using var resultsResponse = await historySession.Client.GetAsync(
             $"/api/organizations/{historySession.OrganizationId:D}/audits/history/{auditId}/results");

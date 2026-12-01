@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using StockGuard.Api.Services.Authorization;
@@ -317,14 +317,14 @@ PersistedAuditSnapshot snapshot =
         shopifyInventory = request.ShopifyInventory
             .Select(x => new InventoryRecord
             {
-                SKU = x.SKU.Trim().ToUpperInvariant(),
+                SKU = InventoryValidationService.NormalizeSku(x.SKU),
                 Quantity = x.Quantity!.Value
             }).ToList();
 
         warehouseInventory = request.WarehouseInventory
             .Select(x => new InventoryRecord
             {
-                SKU = x.SKU.Trim().ToUpperInvariant(),
+                SKU = InventoryValidationService.NormalizeSku(x.SKU),
                 Quantity = x.Quantity!.Value
             }).ToList();
 
@@ -349,18 +349,6 @@ PersistedAuditSnapshot snapshot =
             warehouseInventory,
             cancellationToken);
 
-        long totalDiscrepancy = results
-            .Where(x => x.Status == "Mismatch")
-            .Sum(x => Math.Abs((long)(x.Difference ?? 0)));
-
-        if (totalDiscrepancy > int.MaxValue)
-        {
-            ModelState.AddModelError(
-                "Inventory",
-                "Total discrepancy exceeds the supported limit.");
-
-            return false;
-        }
 
         risk = _riskService.CalculateRisk(
             results,
@@ -427,7 +415,7 @@ PersistedAuditSnapshot snapshot =
         string fieldName, CancellationToken cancellationToken)
     {
         HashSet<string> seenSkus =
-            new(StringComparer.OrdinalIgnoreCase);
+            new(StringComparer.Ordinal);
 
         for (int i = 0; i < inventory.Count; i++)
         {
@@ -444,11 +432,18 @@ PersistedAuditSnapshot snapshot =
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(item.SKU))
+            string normalizedSku;
+
+            try
+            {
+                normalizedSku =
+                    InventoryValidationService.NormalizeSku(item.SKU);
+            }
+            catch (ArgumentException exception)
             {
                 ModelState.AddModelError(
                     $"{fieldName}[{i}].SKU",
-                    "SKU cannot be empty.");
+                    exception.Message);
 
                 continue;
             }
@@ -461,7 +456,7 @@ PersistedAuditSnapshot snapshot =
                     "A nonnegative quantity is required.");
             }
 
-            if (!seenSkus.Add(item.SKU.Trim()))
+            if (!seenSkus.Add(normalizedSku))
             {
                 ModelState.AddModelError(
                     $"{fieldName}[{i}].SKU",

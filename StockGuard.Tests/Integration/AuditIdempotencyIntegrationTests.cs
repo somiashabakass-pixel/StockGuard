@@ -272,7 +272,7 @@ public class AuditIdempotencyIntegrationTests
                 {
                     Assert.Contains(
                         audit.TotalUnitsDiscrepancy,
-                        new[] { 10, 20 });
+                        new[] { 10L, 20L });
                 }
                 else
                 {

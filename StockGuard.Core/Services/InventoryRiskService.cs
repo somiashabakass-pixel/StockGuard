@@ -42,8 +42,9 @@ public class InventoryRiskService
             if (result.Status == "Mismatch" &&
                 result.Difference.HasValue)
             {
-                summary.TotalUnitsDiscrepancy +=
-                    Math.Abs(result.Difference.Value);
+                summary.TotalUnitsDiscrepancy = checked(
+                    summary.TotalUnitsDiscrepancy +
+                    Math.Abs((long)result.Difference.Value));
             }
         }
 

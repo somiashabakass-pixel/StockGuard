@@ -322,8 +322,8 @@ namespace StockGuard.Infrastructure.Data.Migrations
                     b.Property<int>("TotalProducts")
                         .HasColumnType("integer");
 
-                    b.Property<int>("TotalUnitsDiscrepancy")
-                        .HasColumnType("integer");
+                    b.Property<long>("TotalUnitsDiscrepancy")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid>("WarehouseId")
                         .HasColumnType("uuid");

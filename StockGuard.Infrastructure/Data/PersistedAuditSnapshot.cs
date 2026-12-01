@@ -1,4 +1,4 @@
-﻿using StockGuard.Core.Models;
+using StockGuard.Core.Models;
 
 namespace StockGuard.Infrastructure.Data;
 
@@ -12,5 +12,5 @@ public sealed record PersistedAuditSnapshot(
     int HighSeverity,
     int MediumSeverity,
     int LowSeverity,
-    int TotalUnitsDiscrepancy,
+    long TotalUnitsDiscrepancy,
     IReadOnlyList<AuditResult> Results);

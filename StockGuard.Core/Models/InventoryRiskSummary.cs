@@ -7,5 +7,5 @@ public class InventoryRiskSummary
     public int LowSeverity { get; set; }
     public int MissingProducts { get; set; }
     public int MatchingProducts { get; set; }
-    public int TotalUnitsDiscrepancy { get; set; }
+    public long TotalUnitsDiscrepancy { get; set; }
 }

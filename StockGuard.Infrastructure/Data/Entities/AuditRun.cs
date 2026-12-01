@@ -1,4 +1,4 @@
-﻿namespace StockGuard.Infrastructure.Data.Entities;
+namespace StockGuard.Infrastructure.Data.Entities;
 
 public class AuditRun
 {
@@ -29,7 +29,7 @@ public class AuditRun
 
     public int MissingProducts { get; set; }
 
-    public int TotalUnitsDiscrepancy { get; set; }
+    public long TotalUnitsDiscrepancy { get; set; }
 
     public Organization Organization { get; set; }
         = null!;

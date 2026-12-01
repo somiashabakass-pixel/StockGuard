@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -37,8 +37,13 @@ public class CsvPersistenceEndpointTests
         form.Add(file, field, filename);
     }
 
-    [Fact]
-    public async Task Upload_ValidCsv_PersistsAuditAndResults()
+    [Theory]
+    [InlineData(75, 60, 23L)]
+    [InlineData(int.MaxValue, 0, 2147483655L)]
+    public async Task Upload_ValidCsv_PersistsAuditAndResults(
+        int shopifyQuantity,
+        int warehouseQuantity,
+        long expectedDiscrepancy)
     {
         await HttpTestData.InitializeAsync();
 
@@ -59,13 +64,13 @@ public class CsvPersistenceEndpointTests
                 "SKU,Location,On hand (current)\n" +
                 $"{prefix}-001,Main Warehouse,100\n" +
                 $"{prefix}-002,Main Warehouse,50\n" +
-                $"{prefix}-003,Main Warehouse,75\n";
+                $"{prefix}-003,Main Warehouse,{shopifyQuantity}\n";
 
             string warehouse =
                 "SKU,Quantity\n" +
                 $"{prefix}-001,92\n" +
                 $"{prefix}-002,50\n" +
-                $"{prefix}-003,60\n" +
+                $"{prefix}-003,{warehouseQuantity}\n" +
                 $"{prefix}-004,40\n";
 
             AddFile(form, "ShopifyFile",
@@ -104,8 +109,7 @@ public class CsvPersistenceEndpointTests
             Assert.Equal(1,
                 root.GetProperty("missingProducts").GetInt32());
 
-            Assert.Equal(23,
-                root.GetProperty("totalUnitsDiscrepancy").GetInt32());
+            Assert.Equal(expectedDiscrepancy, root.GetProperty("totalUnitsDiscrepancy").GetInt64());
 
             DateTime apiTimestamp =
                 root.GetProperty("completedAtUtc").GetDateTime();
@@ -135,7 +139,7 @@ public class CsvPersistenceEndpointTests
             Assert.Equal(1, savedAudit.MatchingProducts);
             Assert.Equal(2, savedAudit.MismatchedProducts);
             Assert.Equal(1, savedAudit.MissingProducts);
-            Assert.Equal(23, savedAudit.TotalUnitsDiscrepancy);
+            Assert.Equal(expectedDiscrepancy, savedAudit.TotalUnitsDiscrepancy);
 
             Assert.Equal(
                 apiTimestamp,

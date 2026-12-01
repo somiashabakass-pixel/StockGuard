@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text.Json;
 using StockGuard.Core.Models;
 
@@ -39,7 +39,7 @@ public static class AuditRequestHashService
         return inventory
             .Select(item => new
             {
-                SKU = item.SKU.Trim().ToUpperInvariant(),
+                SKU = InventoryValidationService.NormalizeSku(item.SKU),
                 item.Quantity
             })
             .OrderBy(item => item.SKU, StringComparer.Ordinal)

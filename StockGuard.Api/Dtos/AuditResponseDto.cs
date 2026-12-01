@@ -1,4 +1,4 @@
-﻿namespace StockGuard.Api.Dtos;
+namespace StockGuard.Api.Dtos;
 
 public class AuditResponseDto
 {
@@ -20,7 +20,7 @@ public class AuditResponseDto
 
     public int LowSeverity { get; set; }
 
-    public int TotalUnitsDiscrepancy { get; set; }
+    public long TotalUnitsDiscrepancy { get; set; }
 
     public List<AuditResultDto> Results
         { get; set; } = new();

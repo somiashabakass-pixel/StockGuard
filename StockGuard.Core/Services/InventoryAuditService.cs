@@ -13,24 +13,17 @@ public class InventoryAuditService
 
         List<AuditResult> results = new();
 
-        Dictionary<string, int> shopify = new();
-        Dictionary<string, int> warehouse = new();
+        Dictionary<string, int> shopify =
+            InventoryValidationService.CreateInventoryIndex(
+                shopifyInventory,
+                cancellationToken);
 
-        foreach (var item in shopifyInventory)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+        Dictionary<string, int> warehouse =
+            InventoryValidationService.CreateInventoryIndex(
+                warehouseInventory,
+                cancellationToken);
 
-            shopify.Add(item.SKU, item.Quantity);
-        }
-
-        foreach (var item in warehouseInventory)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            warehouse.Add(item.SKU, item.Quantity);
-        }
-
-        HashSet<string> skuSet = new();
+        HashSet<string> skuSet = new(StringComparer.Ordinal);
 
         foreach (string sku in shopify.Keys)
         {
@@ -49,7 +42,7 @@ public class InventoryAuditService
         cancellationToken.ThrowIfCancellationRequested();
 
         var allSkus = skuSet
-            .OrderBy(sku => sku)
+            .OrderBy(sku => sku, StringComparer.Ordinal)
             .ToList();
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -88,7 +81,7 @@ public class InventoryAuditService
             else
             {
                 result.Difference =
-                    shopifyQuantity - warehouseQuantity;
+                    checked(shopifyQuantity - warehouseQuantity);
 
                 int absoluteDifference =
                     Math.Abs(result.Difference.Value);

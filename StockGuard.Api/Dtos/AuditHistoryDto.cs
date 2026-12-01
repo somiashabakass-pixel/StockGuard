@@ -1,4 +1,4 @@
-﻿namespace StockGuard.Api.Dtos;
+namespace StockGuard.Api.Dtos;
 
 public class AuditHistoryDto
 {
@@ -18,5 +18,5 @@ public class AuditHistoryDto
 
     public int MissingProducts { get; set; }
 
-    public int TotalUnitsDiscrepancy { get; set; }
+    public long TotalUnitsDiscrepancy { get; set; }
 }

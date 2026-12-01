@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using StockGuard.Api.Services.Authorization;
@@ -216,19 +216,6 @@ public class CsvAuditsController : ControllerBase
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        long totalDiscrepancy = results
-            .Where(x => x.Status == "Mismatch")
-            .Sum(x => Math.Abs(
-                (long)(x.Difference ?? 0)));
-
-        if (totalDiscrepancy > int.MaxValue)
-        {
-            ModelState.AddModelError(
-                "Inventory",
-                "Total discrepancy exceeds the supported limit.");
-
-            return ValidationProblem(ModelState);
-        }
 
         InventoryRiskSummary risk =
             _riskService.CalculateRisk(results, cancellationToken);

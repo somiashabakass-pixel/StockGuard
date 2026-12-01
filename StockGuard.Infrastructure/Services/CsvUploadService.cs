@@ -1,8 +1,9 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using CsvHelper;
 using CsvHelper.Configuration;
 using StockGuard.Core.Models;
+using StockGuard.Core.Services;
 
 namespace StockGuard.Infrastructure.Services;
 
@@ -80,7 +81,7 @@ public class CsvUploadService
         List<InventoryRecord> inventory = new();
 
         HashSet<string> seenSkus =
-            new(StringComparer.OrdinalIgnoreCase);
+            new(StringComparer.Ordinal);
 
         string? inventoryLocation = null;
 
@@ -210,29 +211,19 @@ public class CsvUploadService
                     }
                 }
 
-                string sku =
-                    csv.GetField("SKU")?.Trim()
-                    ?? string.Empty;
+                string sku;
 
-                if (string.IsNullOrWhiteSpace(sku))
+                try
+                {
+                    sku = InventoryValidationService.NormalizeSku(
+                        csv.GetField("SKU") ?? string.Empty);
+                }
+                catch (ArgumentException exception)
                 {
                     throw new InvalidDataException(
-                        $"Row {row}: SKU cannot be empty.");
+                        $"Row {row}: {exception.Message}",
+                        exception);
                 }
-
-                if (sku.Length > 255)
-                {
-                    throw new InvalidDataException(
-                        $"Row {row}: SKU exceeds 255 characters.");
-                }
-
-                if (sku.Any(char.IsControl))
-                {
-                    throw new InvalidDataException(
-                        $"Row {row}: SKU contains invalid characters.");
-                }
-
-                sku = sku.ToUpperInvariant();
 
                 if (!seenSkus.Add(sku))
                 {
