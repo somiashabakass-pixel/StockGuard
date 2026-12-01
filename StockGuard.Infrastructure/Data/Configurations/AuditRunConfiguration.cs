@@ -48,6 +48,20 @@ public class AuditRunConfiguration
 
         builder.HasKey(x => x.Id);
 
+        builder.HasIndex(x => new
+        {
+            x.OrganizationId,
+            x.StoreId,
+            x.WarehouseId,
+            x.CompletedAtUtc,
+            x.Id
+        })
+        .IsDescending(false, false, false, true, true)
+        .HasFilter(
+            "\"Status\" = 'Completed' AND \"CompletedAtUtc\" IS NOT NULL")
+        .HasDatabaseName("IX_audit_runs_analytics_latest");
+
+
         builder.Property(x => x.Status)
             .IsRequired()
             .HasMaxLength(50);

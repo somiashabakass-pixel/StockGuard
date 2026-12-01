@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using StockGuard.Core.Models.Analytics;
 using StockGuard.Infrastructure.Data.Entities;
 
@@ -78,4 +78,413 @@ public sealed class InventoryAnalyticsService
                 audit.TotalUnitsDiscrepancy))
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    private IQueryable<AuditRun> CreateLatestAuditPerPairQuery(
+        InventoryAnalyticsQuery query)
+    {
+        var completedAudits = CreateCompletedAuditQuery(query);
+
+        var latestAuditIds = completedAudits
+            .GroupBy(audit => new
+            {
+                audit.StoreId,
+                audit.WarehouseId
+            })
+            .Select(group => group
+                .OrderByDescending(audit => audit.CompletedAtUtc)
+                .ThenByDescending(audit => audit.Id)
+                .Select(audit => audit.Id)
+                .First());
+
+        return completedAudits.Where(audit =>
+            latestAuditIds.Contains(audit.Id));
+    }
+
+    public async Task<ConsolidatedInventoryAnalyticsSummary>
+        GetConsolidatedSummaryAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var latestAudits = CreateLatestAuditPerPairQuery(query);
+
+        var aggregate = await latestAudits
+            .GroupBy(audit => audit.OrganizationId)
+            .Select(group => new
+            {
+                AuditedStoreCount = group
+                    .Select(audit => audit.StoreId)
+                    .Distinct()
+                    .LongCount(),
+
+                AuditedWarehouseCount = group
+                    .Select(audit => audit.WarehouseId)
+                    .Distinct()
+                    .LongCount(),
+
+                AuditedStoreWarehousePairCount =
+                    group.LongCount(),
+
+                TotalProductComparisons = group.Sum(
+                    audit => (long)audit.TotalProducts),
+
+                MatchingProductComparisons = group.Sum(
+                    audit => (long)audit.MatchingProducts),
+
+                MismatchedProductComparisons = group.Sum(
+                    audit => (long)audit.MismatchedProducts),
+
+                MissingProductComparisons = group.Sum(
+                    audit => (long)audit.MissingProducts),
+
+                TotalUnitsDiscrepancy = group.Sum(
+                    audit => audit.TotalUnitsDiscrepancy),
+
+                OldestSelectedAuditCompletedAtUtc =
+                    group.Min(audit => audit.CompletedAtUtc),
+
+                LatestSelectedAuditCompletedAtUtc =
+                    group.Max(audit => audit.CompletedAtUtc)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (aggregate is null)
+        {
+            return new ConsolidatedInventoryAnalyticsSummary(
+                0, 0, 0, 0, 0, 0, 0, 0, null, null);
+        }
+
+        return new ConsolidatedInventoryAnalyticsSummary(
+            aggregate.AuditedStoreCount,
+            aggregate.AuditedWarehouseCount,
+            aggregate.AuditedStoreWarehousePairCount,
+            aggregate.TotalProductComparisons,
+            aggregate.MatchingProductComparisons,
+            aggregate.MismatchedProductComparisons,
+            aggregate.MissingProductComparisons,
+            aggregate.TotalUnitsDiscrepancy,
+            aggregate.OldestSelectedAuditCompletedAtUtc,
+            aggregate.LatestSelectedAuditCompletedAtUtc);
+    }
+
+
+    private sealed record FinancialExposureTotals(
+        string? CurrencyCode,
+        long ExposureCount,
+        long ValuedExposureCount,
+        decimal? EstimatedExposureAmount);
+
+    private async Task<List<FinancialExposureTotals>>
+        GetFinancialExposureTotalsAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken)
+    {
+        var latestAuditIds = CreateLatestAuditPerPairQuery(query)
+            .Select(audit => audit.Id);
+
+        return await _context.FinancialExposures
+            .AsNoTracking()
+            .Where(exposure =>
+                exposure.OrganizationId == query.OrganizationId &&
+                latestAuditIds.Contains(exposure.AuditRunId))
+            .GroupBy(exposure => exposure.CurrencyCode)
+            .Select(group => new FinancialExposureTotals(
+                group.Key,
+                group.LongCount(),
+                group.LongCount(exposure =>
+                    exposure.EstimatedExposureAmount.HasValue),
+                group.LongCount(exposure =>
+                    exposure.EstimatedExposureAmount.HasValue) == 0
+                    ? null
+                    : group.Sum(exposure =>
+                        exposure.EstimatedExposureAmount)))
+            .ToListAsync(cancellationToken);
+    }
+
+
+    private sealed record FinancialCaseTotals(
+        string CurrencyCode,
+        long FinancialCaseCount,
+        long CasesWithPotentialLoss,
+        decimal? PotentialLossAmount,
+        long CasesWithConfirmedLoss,
+        decimal? ConfirmedLossAmount,
+        long CasesWithRecoverableAmount,
+        decimal? RecoverableAmount);
+
+    private IQueryable<FinancialLossCase>
+        CreateFinancialCaseQuery(
+            InventoryAnalyticsQuery query)
+    {
+        var cases = _context.FinancialLossCases
+            .AsNoTracking()
+            .Where(item =>
+                item.OrganizationId == query.OrganizationId);
+
+        if (query.StoreId.HasValue)
+        {
+            cases = cases.Where(item =>
+                item.StoreId == query.StoreId.Value);
+        }
+
+        if (query.WarehouseId.HasValue)
+        {
+            cases = cases.Where(item =>
+                item.WarehouseId == query.WarehouseId.Value);
+        }
+
+        if (query.FromUtc.HasValue)
+        {
+            cases = cases.Where(item =>
+                item.FirstObservedAtUtc >= query.FromUtc.Value);
+        }
+
+        if (query.ToUtcExclusive.HasValue)
+        {
+            cases = cases.Where(item =>
+                item.FirstObservedAtUtc <
+                query.ToUtcExclusive.Value);
+        }
+
+        return cases;
+    }
+
+    private async Task<List<FinancialCaseTotals>>
+        GetFinancialCaseTotalsAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken)
+    {
+        return await CreateFinancialCaseQuery(query)
+            .GroupBy(item => item.CurrencyCode)
+            .Select(group => new FinancialCaseTotals(
+                group.Key,
+                group.LongCount(),
+
+                group.LongCount(item =>
+                    item.PotentialLossAmount.HasValue),
+
+                group.LongCount(item =>
+                    item.PotentialLossAmount.HasValue) == 0
+                    ? null
+                    : group.Sum(item =>
+                        item.PotentialLossAmount),
+
+                group.LongCount(item =>
+                    item.ConfirmedLossAmount.HasValue),
+
+                group.LongCount(item =>
+                    item.ConfirmedLossAmount.HasValue) == 0
+                    ? null
+                    : group.Sum(item =>
+                        item.ConfirmedLossAmount),
+
+                group.LongCount(item =>
+                    item.RecoverableAmount.HasValue),
+
+                group.LongCount(item =>
+                    item.RecoverableAmount.HasValue) == 0
+                    ? null
+                    : group.Sum(item =>
+                        item.RecoverableAmount)))
+            .ToListAsync(cancellationToken);
+    }
+
+
+    private sealed record FinancialRecoveryTotals(
+        string CurrencyCode,
+        long VerifiedRecoveryTransactionCount,
+        decimal RecoveredAmount,
+        decimal? OutstandingRecoveryAmount,
+        long CasesWithRecoveryIntegrityIssues);
+
+    private async Task<List<FinancialRecoveryTotals>>
+        GetFinancialRecoveryTotalsAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken)
+    {
+        var cases = CreateFinancialCaseQuery(query);
+
+        var verifiedRecoveries = _context
+            .FinancialRecoveryTransactions
+            .AsNoTracking()
+            .Where(transaction =>
+                transaction.OrganizationId ==
+                    query.OrganizationId &&
+                transaction.VerifiedAtUtc.HasValue &&
+                transaction.VerifiedByUserId.HasValue)
+            .GroupBy(transaction =>
+                transaction.FinancialLossCaseId)
+            .Select(group => new
+            {
+                CaseId = group.Key,
+                TransactionCount = group.LongCount(),
+                RecoveredAmount = group.Sum(
+                    transaction => transaction.Amount)
+            });
+
+        var caseBalances =
+            from item in cases
+            join recovery in verifiedRecoveries
+                on item.Id equals recovery.CaseId
+                into recoveryGroup
+            from recovery in recoveryGroup.DefaultIfEmpty()
+            select new
+            {
+                item.CurrencyCode,
+                item.RecoverableAmount,
+
+                TransactionCount =
+                    (long?)recovery.TransactionCount ?? 0L,
+
+                RecoveredAmount =
+                    (decimal?)recovery.RecoveredAmount ?? 0m
+            };
+
+        return await caseBalances
+            .GroupBy(item => item.CurrencyCode)
+            .Select(group => new FinancialRecoveryTotals(
+                group.Key,
+
+                group.Sum(item =>
+                    item.TransactionCount),
+
+                group.Sum(item =>
+                    item.RecoveredAmount),
+
+                group.LongCount(item =>
+                    item.RecoverableAmount.HasValue) == 0
+                    ? null
+                    : group.Sum(item =>
+                        item.RecoverableAmount.HasValue &&
+                        item.RecoverableAmount.Value >
+                            item.RecoveredAmount
+                            ? item.RecoverableAmount.Value -
+                                item.RecoveredAmount
+                            : 0m),
+
+                group.LongCount(item =>
+                    item.RecoveredAmount > 0m &&
+                    (!item.RecoverableAmount.HasValue ||
+                     item.RecoveredAmount >
+                        item.RecoverableAmount.Value))))
+            .ToListAsync(cancellationToken);
+    }
+
+
+    public async Task<FinancialAnalyticsSummary>
+        GetFinancialSummaryAsync(
+            InventoryAnalyticsQuery query,
+            CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.RepeatableRead,
+                cancellationToken);
+
+        var exposures =
+            await GetFinancialExposureTotalsAsync(
+                query, cancellationToken);
+
+        var cases =
+            await GetFinancialCaseTotalsAsync(
+                query, cancellationToken);
+
+        var recoveries =
+            await GetFinancialRecoveryTotalsAsync(
+                query, cancellationToken);
+
+        var currencies = exposures
+            .Where(item => item.CurrencyCode is not null)
+            .Select(item => item.CurrencyCode!)
+            .Concat(cases.Select(item => item.CurrencyCode))
+            .Concat(recoveries.Select(item => item.CurrencyCode))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(currency => currency, StringComparer.Ordinal);
+
+        var exposureLookup = exposures
+            .Where(item => item.CurrencyCode is not null)
+            .ToDictionary(
+                item => item.CurrencyCode!,
+                StringComparer.Ordinal);
+
+        var caseLookup = cases.ToDictionary(
+            item => item.CurrencyCode,
+            StringComparer.Ordinal);
+
+        var recoveryLookup = recoveries.ToDictionary(
+            item => item.CurrencyCode,
+            StringComparer.Ordinal);
+
+        var summaries = new List<FinancialCurrencySummary>();
+
+        foreach (var currency in currencies)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            exposureLookup.TryGetValue(
+                currency, out var exposure);
+
+            caseLookup.TryGetValue(
+                currency, out var financialCase);
+
+            recoveryLookup.TryGetValue(
+                currency, out var recovery);
+
+            var recoverableAmount =
+                financialCase?.RecoverableAmount;
+
+            var recoveredAmount =
+                recovery?.RecoveredAmount;
+
+            var integrityIssues =
+                recovery?.CasesWithRecoveryIntegrityIssues ?? 0L;
+
+            decimal? recoveryRate = null;
+
+            if (financialCase is not null &&
+                financialCase.CasesWithRecoverableAmount ==
+                    financialCase.FinancialCaseCount &&
+                recoverableAmount is > 0m &&
+                recoveredAmount.HasValue &&
+                integrityIssues == 0)
+            {
+                recoveryRate = Math.Round(
+                    recoveredAmount.Value /
+                    recoverableAmount.Value * 100m,
+                    2,
+                    MidpointRounding.AwayFromZero);
+            }
+
+            summaries.Add(new FinancialCurrencySummary(
+                currency,
+                exposure?.ValuedExposureCount ?? 0L,
+                exposure?.EstimatedExposureAmount,
+                financialCase?.FinancialCaseCount ?? 0L,
+                financialCase?.CasesWithPotentialLoss ?? 0L,
+                financialCase?.PotentialLossAmount,
+                financialCase?.CasesWithConfirmedLoss ?? 0L,
+                financialCase?.ConfirmedLossAmount,
+                financialCase?.CasesWithRecoverableAmount ?? 0L,
+                recoverableAmount,
+                recovery?.VerifiedRecoveryTransactionCount ?? 0L,
+                recoveredAmount,
+                recovery?.OutstandingRecoveryAmount,
+                recoveryRate,
+                integrityIssues));
+        }
+
+        var summary = new FinancialAnalyticsSummary(
+            exposures.Sum(item => item.ExposureCount),
+            exposures.Sum(item => item.ValuedExposureCount),
+            cases.Sum(item => item.FinancialCaseCount),
+            summaries.AsReadOnly());
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return summary;
+    }
+
 }

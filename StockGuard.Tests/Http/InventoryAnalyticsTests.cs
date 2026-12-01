@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -118,13 +118,35 @@ public sealed class InventoryAnalyticsTests
             MatchingProducts = 500
         };
 
+
+        var additionalWarehouse = new Warehouse
+        {
+            OrganizationId = first.Id,
+            Name = "Additional Warehouse"
+        };
+
+        var additionalAudit = new AuditRun
+        {
+            OrganizationId = first.Id,
+            StoreId = firstStore.Id,
+            WarehouseId = additionalWarehouse.Id,
+            StartedAtUtc = now.AddDays(-2),
+            CompletedAtUtc = now.AddDays(-2).AddMinutes(1),
+            Status = "Completed",
+            TotalProducts = 500,
+            MatchingProducts = 450,
+            MismatchedProducts = 40,
+            MissingProducts = 10,
+            TotalUnitsDiscrepancy = 65
+        };
+
         db.Organizations.AddRange(first, second);
         db.Stores.AddRange(firstStore, secondStore);
         db.Warehouses.AddRange(
-            firstWarehouse, secondWarehouse);
+            firstWarehouse, secondWarehouse, additionalWarehouse);
 
         db.AuditRuns.AddRange(
-            older, latest, pending, foreign);
+            older, latest, pending, foreign, additionalAudit);
 
         await db.SaveChangesAsync();
 
@@ -161,6 +183,328 @@ public sealed class InventoryAnalyticsTests
                     await response.Content.ReadAsStringAsync());
 
                 return document.RootElement.Clone();
+            }
+
+
+            var analytics =
+                new StockGuard.Infrastructure.Data
+                    .InventoryAnalyticsService(db);
+
+            var consolidated =
+                await analytics.GetConsolidatedSummaryAsync(
+                    new StockGuard.Core.Models.Analytics
+                        .InventoryAnalyticsQuery(first.Id));
+
+            Assert.True(consolidated.HasData);
+            Assert.Equal(1L, consolidated.AuditedStoreCount);
+            Assert.Equal(2L, consolidated.AuditedWarehouseCount);
+            Assert.Equal(
+                2L, consolidated.AuditedStoreWarehousePairCount);
+
+            Assert.Equal(
+                1500L, consolidated.TotalProductComparisons);
+            Assert.Equal(
+                1415L, consolidated.MatchingProductComparisons);
+            Assert.Equal(
+                65L, consolidated.MismatchedProductComparisons);
+            Assert.Equal(
+                20L, consolidated.MissingProductComparisons);
+            Assert.Equal(
+                152L, consolidated.TotalUnitsDiscrepancy);
+
+            Assert.Equal(
+                94.33m, consolidated.InventoryAccuracyPercentage);
+            Assert.Equal(
+                4.33m, consolidated.MismatchPercentage);
+            Assert.Equal(
+                1.33m, consolidated.MissingProductPercentage);
+
+            var consolidatedHistorical =
+                await analytics.GetConsolidatedSummaryAsync(
+                    new StockGuard.Core.Models.Analytics
+                        .InventoryAnalyticsQuery(
+                            first.Id,
+                            ToUtcExclusive: now.AddDays(-2)));
+
+            Assert.Equal(
+                1L,
+                consolidatedHistorical.AuditedStoreWarehousePairCount);
+            Assert.Equal(
+                100L,
+                consolidatedHistorical.TotalProductComparisons);
+            Assert.Equal(
+                90m,
+                consolidatedHistorical.InventoryAccuracyPercentage);
+
+            var consolidatedEmpty =
+                await analytics.GetConsolidatedSummaryAsync(
+                    new StockGuard.Core.Models.Analytics
+                        .InventoryAnalyticsQuery(
+                            first.Id,
+                            StoreId: secondStore.Id));
+
+            Assert.False(consolidatedEmpty.HasData);
+            Assert.Equal(
+                0L, consolidatedEmpty.TotalProductComparisons);
+            Assert.Null(
+                consolidatedEmpty.InventoryAccuracyPercentage);
+            Assert.Null(
+                consolidatedEmpty.LatestSelectedAuditCompletedAtUtc);
+
+
+            var financialUsdCase = new FinancialLossCase
+            {
+                OrganizationId = first.Id,
+                StoreId = firstStore.Id,
+                WarehouseId = firstWarehouse.Id,
+                SKU = "FIN-USD",
+                IncidentKey = Guid.NewGuid().ToString("N"),
+                CurrencyCode = "USD",
+                PotentialLossAmount = 1200m,
+                ConfirmedLossAmount = 1000m,
+                RecoverableAmount = 800m,
+                ConfirmationReference = "Verified inventory evidence",
+                ConfirmedByUserId = session.UserId,
+                ConfirmedAtUtc = now,
+                FirstObservedAtUtc = now.AddDays(-1),
+                LastObservedAtUtc = now
+            };
+
+            var financialEurCase = new FinancialLossCase
+            {
+                OrganizationId = first.Id,
+                StoreId = firstStore.Id,
+                WarehouseId = additionalWarehouse.Id,
+                SKU = "FIN-EUR",
+                IncidentKey = Guid.NewGuid().ToString("N"),
+                CurrencyCode = "EUR",
+                PotentialLossAmount = 300m,
+                FirstObservedAtUtc = now.AddDays(-2),
+                LastObservedAtUtc = now
+            };
+
+            var valuation = new InventoryValuation
+            {
+                OrganizationId = first.Id,
+                StoreId = firstStore.Id,
+                SKU = "FIN-USD",
+                UnitCost = 30m,
+                CurrencyCode = "USD",
+                Source = "Manual",
+                EffectiveFromUtc = now.AddDays(-10)
+            };
+
+            var financialResult = new AuditResultEntity
+            {
+                AuditRunId = latest.Id,
+                SKU = "FIN-USD",
+                ShopifyQuantity = 100,
+                WarehouseQuantity = 50,
+                Difference = 50,
+                Status = "Mismatch",
+                Severity = "High"
+            };
+
+            var exposure = new FinancialExposure
+            {
+                OrganizationId = first.Id,
+                StoreId = firstStore.Id,
+                WarehouseId = firstWarehouse.Id,
+                AuditRunId = latest.Id,
+                AuditResultId = financialResult.Id,
+                InventoryValuationId = valuation.Id,
+                FinancialLossCaseId = financialUsdCase.Id,
+                SKU = "FIN-USD",
+                DiscrepancyUnits = 50,
+                ExposureType = "Shortage",
+                UnitCostSnapshot = 30m,
+                CurrencyCode = "USD",
+                EstimatedExposureAmount = 1500m,
+                ObservedAtUtc = latest.CompletedAtUtc!.Value
+            };
+
+            var verifiedRecovery =
+                new FinancialRecoveryTransaction
+                {
+                    OrganizationId = first.Id,
+                    FinancialLossCaseId = financialUsdCase.Id,
+                    Amount = 600m,
+                    CurrencyCode = "USD",
+                    RecoveryType = "Reimbursement",
+                    Source = "Manual",
+                    TransactionReference = Guid.NewGuid().ToString("N"),
+                    EvidenceReference = "Verified reimbursement",
+                    RecoveredAtUtc = now,
+                    RecordedAtUtc = now,
+                    RecordedByUserId = session.UserId,
+                    VerifiedByUserId = session.UserId,
+                    VerifiedAtUtc = now
+                };
+
+            var unverifiedRecovery =
+                new FinancialRecoveryTransaction
+                {
+                    OrganizationId = first.Id,
+                    FinancialLossCaseId = financialUsdCase.Id,
+                    Amount = 100m,
+                    CurrencyCode = "USD",
+                    RecoveryType = "Reimbursement",
+                    Source = "Manual",
+                    TransactionReference = Guid.NewGuid().ToString("N"),
+                    RecoveredAtUtc = now,
+                    RecordedAtUtc = now,
+                    RecordedByUserId = session.UserId
+                };
+
+            try
+            {
+                db.Set<FinancialLossCase>().AddRange(
+                    financialUsdCase, financialEurCase);
+
+                db.Set<InventoryValuation>().Add(valuation);
+                db.Set<AuditResultEntity>().Add(financialResult);
+                db.Set<FinancialExposure>().Add(exposure);
+
+                db.Set<FinancialRecoveryTransaction>().AddRange(
+                    verifiedRecovery, unverifiedRecovery);
+
+                await db.SaveChangesAsync();
+
+                var financialResponse = await ReadAsync(route);
+
+                var financial =
+                    financialResponse.GetProperty("financial");
+
+                Assert.True(
+                    financial.GetProperty("hasData").GetBoolean());
+
+                Assert.Equal(
+                    1L,
+                    financial.GetProperty("totalExposureCount")
+                        .GetInt64());
+
+                Assert.Equal(
+                    100m,
+                    financial.GetProperty("valuationCoveragePercentage")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    2L,
+                    financial.GetProperty("financialCaseCount")
+                        .GetInt64());
+
+                var currencies = financial
+                    .GetProperty("currencies")
+                    .EnumerateArray()
+                    .ToArray();
+
+                Assert.Equal(2, currencies.Length);
+
+                var usd = Assert.Single(
+                    currencies,
+                    item => item.GetProperty("currencyCode")
+                        .GetString() == "USD");
+
+                var eur = Assert.Single(
+                    currencies,
+                    item => item.GetProperty("currencyCode")
+                        .GetString() == "EUR");
+
+                Assert.Equal(
+                    1500m,
+                    usd.GetProperty("estimatedExposureAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    1200m,
+                    usd.GetProperty("potentialLossAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    1000m,
+                    usd.GetProperty("confirmedLossAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    800m,
+                    usd.GetProperty("recoverableAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    600m,
+                    usd.GetProperty("recoveredAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    200m,
+                    usd.GetProperty("outstandingRecoveryAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    75m,
+                    usd.GetProperty("recoveryRatePercentage")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    1L,
+                    usd.GetProperty("verifiedRecoveryTransactionCount")
+                        .GetInt64());
+
+                Assert.Equal(
+                    0L,
+                    usd.GetProperty("casesWithRecoveryIntegrityIssues")
+                        .GetInt64());
+
+                Assert.Equal(
+                    300m,
+                    eur.GetProperty("potentialLossAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    JsonValueKind.Null,
+                    eur.GetProperty("confirmedLossAmount")
+                        .ValueKind);
+
+                Assert.Equal(
+                    JsonValueKind.Null,
+                    eur.GetProperty("recoveryRatePercentage")
+                        .ValueKind);
+
+                var filteredFinancial = await ReadAsync(
+                    $"{route}?warehouseId={additionalWarehouse.Id:D}");
+
+                var filteredCurrencies = filteredFinancial
+                    .GetProperty("financial")
+                    .GetProperty("currencies")
+                    .EnumerateArray()
+                    .ToArray();
+
+                Assert.Equal(
+                    "EUR",
+                    Assert.Single(filteredCurrencies)
+                        .GetProperty("currencyCode").GetString());
+            }
+            finally
+            {
+                await db.Set<FinancialRecoveryTransaction>()
+                    .Where(x => x.OrganizationId == first.Id)
+                    .ExecuteDeleteAsync();
+
+                await db.Set<FinancialExposure>()
+                    .Where(x => x.OrganizationId == first.Id)
+                    .ExecuteDeleteAsync();
+
+                await db.Set<FinancialLossCase>()
+                    .Where(x => x.OrganizationId == first.Id)
+                    .ExecuteDeleteAsync();
+
+                await db.Set<InventoryValuation>()
+                    .Where(x => x.OrganizationId == first.Id)
+                    .ExecuteDeleteAsync();
+
+                await db.Set<AuditResultEntity>()
+                    .Where(x => x.Id == financialResult.Id)
+                    .ExecuteDeleteAsync();
             }
 
             var summary = await ReadAsync(route);

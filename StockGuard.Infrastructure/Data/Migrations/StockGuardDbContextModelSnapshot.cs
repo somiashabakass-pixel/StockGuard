@@ -343,9 +343,12 @@ namespace StockGuard.Infrastructure.Data.Migrations
 
                     b.HasIndex("OrganizationId", "StartedAtUtc");
 
-                    b.HasIndex("OrganizationId", "StoreId");
-
                     b.HasIndex("OrganizationId", "WarehouseId");
+
+                    b.HasIndex("OrganizationId", "StoreId", "WarehouseId", "CompletedAtUtc", "Id")
+                        .IsDescending(false, false, false, true, true)
+                        .HasDatabaseName("IX_audit_runs_analytics_latest")
+                        .HasFilter("\"Status\" = 'Completed' AND \"CompletedAtUtc\" IS NOT NULL");
 
                     b.ToTable("audit_runs", null, t =>
                         {
@@ -356,6 +359,342 @@ namespace StockGuard.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_audit_runs_summary_consistency", "\"TotalProducts\"::bigint =\n    \"MatchingProducts\"::bigint +\n    \"MismatchedProducts\"::bigint +\n    \"MissingProducts\"::bigint");
 
                             t.HasCheckConstraint("CK_audit_runs_timestamp_order", "\"CompletedAtUtc\" IS NULL OR\n\"CompletedAtUtc\" >= \"StartedAtUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.FinancialExposure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuditResultId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuditRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<long>("DiscrepancyUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("EstimatedExposureAmount")
+                        .HasPrecision(28, 6)
+                        .HasColumnType("numeric(28,6)");
+
+                    b.Property<string>("ExposureType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("FinancialLossCaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("InventoryValuationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ObservedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SKU")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("UnitCostSnapshot")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuditResultId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_financial_exposures_audit_result");
+
+                    b.HasIndex("OrganizationId", "FinancialLossCaseId");
+
+                    b.HasIndex("OrganizationId", "ObservedAtUtc");
+
+                    b.HasIndex("OrganizationId", "WarehouseId");
+
+                    b.HasIndex("AuditRunId", "SKU", "AuditResultId");
+
+                    b.HasIndex("OrganizationId", "StoreId", "WarehouseId", "AuditRunId");
+
+                    b.HasIndex("OrganizationId", "StoreId", "SKU", "CurrencyCode", "InventoryValuationId");
+
+                    b.HasIndex("OrganizationId", "StoreId", "WarehouseId", "SKU", "CurrencyCode", "FinancialLossCaseId");
+
+                    b.ToTable("financial_exposures", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_financial_exposures_case_currency", "\"FinancialLossCaseId\" IS NULL OR\n\"CurrencyCode\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_financial_exposures_identity", "\"SKU\" ~ '[^[:space:]]' AND\n\"ExposureType\" ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("CK_financial_exposures_units", "\"DiscrepancyUnits\" > 0 AND\n\"DiscrepancyUnits\" <= 2147483647");
+
+                            t.HasCheckConstraint("CK_financial_exposures_valuation", "(\n    (\n        \"InventoryValuationId\" IS NULL AND\n        \"UnitCostSnapshot\" IS NULL AND\n        \"CurrencyCode\" IS NULL AND\n        \"EstimatedExposureAmount\" IS NULL\n    )\n    OR\n    (\n        \"InventoryValuationId\" IS NOT NULL AND\n        \"UnitCostSnapshot\" IS NOT NULL AND\n        \"UnitCostSnapshot\" >= 0 AND\n        \"UnitCostSnapshot\" <> 'NaN'::numeric AND\n        \"CurrencyCode\" IS NOT NULL AND\n        \"CurrencyCode\" ~ '^[A-Z]{3}$' AND\n        \"EstimatedExposureAmount\" IS NOT NULL AND\n        \"EstimatedExposureAmount\" =\n            \"DiscrepancyUnits\" * \"UnitCostSnapshot\"\n    )\n) IS TRUE");
+                        });
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.FinancialLossCase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConfirmationReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ConfirmedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("ConfirmedLossAmount")
+                        .HasPrecision(28, 6)
+                        .HasColumnType("numeric(28,6)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTime>("FirstObservedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IncidentKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("LastObservedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("PotentialLossAmount")
+                        .HasPrecision(28, 6)
+                        .HasColumnType("numeric(28,6)");
+
+                    b.Property<decimal?>("RecoverableAmount")
+                        .HasPrecision(28, 6)
+                        .HasColumnType("numeric(28,6)");
+
+                    b.Property<string>("SKU")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConfirmedByUserId", "OrganizationId");
+
+                    b.HasIndex("OrganizationId", "IncidentKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_financial_loss_cases_incident");
+
+                    b.HasIndex("OrganizationId", "WarehouseId");
+
+                    b.HasIndex("OrganizationId", "CurrencyCode", "FirstObservedAtUtc");
+
+                    b.HasIndex("OrganizationId", "Status", "LastObservedAtUtc");
+
+                    b.ToTable("financial_loss_cases", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_financial_loss_cases_amounts", "(\"PotentialLossAmount\" IS NULL OR\n (\"PotentialLossAmount\" >= 0 AND\n  \"PotentialLossAmount\" <> 'NaN'::numeric))\nAND\n(\"ConfirmedLossAmount\" IS NULL OR\n (\"ConfirmedLossAmount\" >= 0 AND\n  \"ConfirmedLossAmount\" <> 'NaN'::numeric))\nAND\n(\"RecoverableAmount\" IS NULL OR\n (\"RecoverableAmount\" >= 0 AND\n  \"RecoverableAmount\" <> 'NaN'::numeric))");
+
+                            t.HasCheckConstraint("CK_financial_loss_cases_confirmation", "(\n    (\n        \"ConfirmedLossAmount\" IS NULL AND\n        \"ConfirmedAtUtc\" IS NULL AND\n        \"ConfirmedByUserId\" IS NULL\n    )\n    OR\n    (\n        \"ConfirmedLossAmount\" IS NOT NULL AND\n        \"ConfirmedAtUtc\" IS NOT NULL AND\n        \"ConfirmedByUserId\" IS NOT NULL AND\n        \"ConfirmationReference\" IS NOT NULL AND\n        \"ConfirmationReference\" ~ '[^[:space:]]'\n    )\n) IS TRUE");
+
+                            t.HasCheckConstraint("CK_financial_loss_cases_currency", "\"CurrencyCode\" ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("CK_financial_loss_cases_identity", "\"SKU\" ~ '[^[:space:]]' AND\n\"IncidentKey\" ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("CK_financial_loss_cases_recoverable", "\"RecoverableAmount\" IS NULL OR\n(\n    \"ConfirmedLossAmount\" IS NOT NULL AND\n    \"RecoverableAmount\" <= \"ConfirmedLossAmount\"\n)");
+
+                            t.HasCheckConstraint("CK_financial_loss_cases_status", "\"Status\" ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("CK_financial_loss_cases_timestamps", "\"LastObservedAtUtc\" >= \"FirstObservedAtUtc\"\nAND\n(\"ClosedAtUtc\" IS NULL OR\n \"ClosedAtUtc\" >= \"FirstObservedAtUtc\")\nAND\n(\"ConfirmedAtUtc\" IS NULL OR\n \"ConfirmedAtUtc\" >= \"FirstObservedAtUtc\")");
+                        });
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.FinancialRecoveryTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(28, 6)
+                        .HasColumnType("numeric(28,6)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("EvidenceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("FinancialLossCaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RecoveredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecoveryType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TransactionReference")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("VerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VerifiedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordedByUserId", "OrganizationId");
+
+                    b.HasIndex("VerifiedByUserId", "OrganizationId");
+
+                    b.HasIndex("OrganizationId", "CurrencyCode", "FinancialLossCaseId");
+
+                    b.HasIndex("OrganizationId", "CurrencyCode", "RecoveredAtUtc")
+                        .HasDatabaseName("IX_financial_recovery_transactions_OrganizationId_CurrencyCod~1");
+
+                    b.HasIndex("OrganizationId", "FinancialLossCaseId", "VerifiedAtUtc");
+
+                    b.HasIndex("OrganizationId", "Source", "TransactionReference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_financial_recovery_transactions_reference");
+
+                    b.ToTable("financial_recovery_transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_financial_recovery_transactions_amount", "\"Amount\" > 0 AND\n\"Amount\" <> 'NaN'::numeric");
+
+                            t.HasCheckConstraint("CK_financial_recovery_transactions_currency", "\"CurrencyCode\" ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("CK_financial_recovery_transactions_identity", "\"RecoveryType\" ~ '[^[:space:]]' AND\n\"Source\" ~ '[^[:space:]]' AND\n\"TransactionReference\" ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("CK_financial_recovery_transactions_timestamps", "\"RecordedAtUtc\" >= \"RecoveredAtUtc\"\nAND\n(\"VerifiedAtUtc\" IS NULL OR\n \"VerifiedAtUtc\" >= \"RecordedAtUtc\")");
+
+                            t.HasCheckConstraint("CK_financial_recovery_transactions_verification", "(\n    (\n        \"VerifiedByUserId\" IS NULL AND\n        \"VerifiedAtUtc\" IS NULL\n    )\n    OR\n    (\n        \"VerifiedByUserId\" IS NOT NULL AND\n        \"VerifiedAtUtc\" IS NOT NULL AND\n        \"EvidenceReference\" IS NOT NULL AND\n        \"EvidenceReference\" ~ '[^[:space:]]'\n    )\n) IS TRUE");
+                        });
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.InventoryValuation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTime>("EffectiveFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SKU")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "StoreId", "SKU", "CurrencyCode", "EffectiveFromUtc")
+                        .IsUnique()
+                        .HasDatabaseName("UX_inventory_valuations_history");
+
+                    b.ToTable("inventory_valuations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_inventory_valuations_currency", "\"CurrencyCode\" ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("CK_inventory_valuations_sku", "\"SKU\" ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("CK_inventory_valuations_source", "\"Source\" ~ '[^[:space:]]'");
+
+                            t.HasCheckConstraint("CK_inventory_valuations_unit_cost", "\"UnitCost\" >= 0 AND\n\"UnitCost\" <> 'NaN'::numeric");
                         });
                 });
 
@@ -633,6 +972,176 @@ namespace StockGuard.Infrastructure.Data.Migrations
                     b.Navigation("Store");
 
                     b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.FinancialExposure", b =>
+                {
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "WarehouseId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.AuditResultEntity", "AuditResult")
+                        .WithMany()
+                        .HasForeignKey("AuditRunId", "SKU", "AuditResultId")
+                        .HasPrincipalKey("AuditRunId", "SKU", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.AuditRun", "AuditRun")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId", "WarehouseId", "AuditRunId")
+                        .HasPrincipalKey("OrganizationId", "StoreId", "WarehouseId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.InventoryValuation", "InventoryValuation")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId", "SKU", "CurrencyCode", "InventoryValuationId")
+                        .HasPrincipalKey("OrganizationId", "StoreId", "SKU", "CurrencyCode", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.FinancialLossCase", "FinancialLossCase")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId", "WarehouseId", "SKU", "CurrencyCode", "FinancialLossCaseId")
+                        .HasPrincipalKey("OrganizationId", "StoreId", "WarehouseId", "SKU", "CurrencyCode", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AuditResult");
+
+                    b.Navigation("AuditRun");
+
+                    b.Navigation("FinancialLossCase");
+
+                    b.Navigation("InventoryValuation");
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("Store");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.FinancialLossCase", b =>
+                {
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.ApplicationUser", "ConfirmedByUser")
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.OrganizationMembership", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "WarehouseId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ConfirmedByUser");
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("Store");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.FinancialRecoveryTransaction", b =>
+                {
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.ApplicationUser", "RecordedByUser")
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.ApplicationUser", "VerifiedByUser")
+                        .WithMany()
+                        .HasForeignKey("VerifiedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.OrganizationMembership", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.OrganizationMembership", null)
+                        .WithMany()
+                        .HasForeignKey("VerifiedByUserId", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.FinancialLossCase", "FinancialLossCase")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "CurrencyCode", "FinancialLossCaseId")
+                        .HasPrincipalKey("OrganizationId", "CurrencyCode", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FinancialLossCase");
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("RecordedByUser");
+
+                    b.Navigation("VerifiedByUser");
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.InventoryValuation", b =>
+                {
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("Store");
                 });
 
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.OrganizationMembership", b =>

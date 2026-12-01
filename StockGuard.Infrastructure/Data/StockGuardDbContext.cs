@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using StockGuard.Infrastructure.Data.Entities;
@@ -34,6 +34,18 @@ public class StockGuardDbContext
 
     public DbSet<UserSession> UserSessions
         => Set<UserSession>();
+
+    public DbSet<InventoryValuation> InventoryValuations
+        => Set<InventoryValuation>();
+
+    public DbSet<FinancialLossCase> FinancialLossCases
+        => Set<FinancialLossCase>();
+
+    public DbSet<FinancialExposure> FinancialExposures
+        => Set<FinancialExposure>();
+
+    public DbSet<FinancialRecoveryTransaction> FinancialRecoveryTransactions
+        => Set<FinancialRecoveryTransaction>();
 
     private AuditTransactionAuthorization? _auditAuthorization;
 
