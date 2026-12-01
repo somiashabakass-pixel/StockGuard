@@ -47,7 +47,11 @@ public class CsvUploadEndpointTests
     public async Task Upload_MissingFile_ReturnsBadRequest(
         string missingField)
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
         using var form = new MultipartFormDataContent();
 
         if (missingField != "ShopifyFile")
@@ -63,7 +67,7 @@ public class CsvUploadEndpointTests
         }
 
         using var response = await client.PostAsync(
-            "/api/audits/upload", form);
+            AuthenticatedAuditTestSession.UploadRoute, form);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -82,7 +86,11 @@ public class CsvUploadEndpointTests
         string filename,
         string content)
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
         using var form = new MultipartFormDataContent();
 
         AddFile(form, "ShopifyFile",
@@ -92,7 +100,7 @@ public class CsvUploadEndpointTests
             filename, content);
 
         using var response = await client.PostAsync(
-            "/api/audits/upload", form);
+            AuthenticatedAuditTestSession.UploadRoute, form);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -117,7 +125,11 @@ public class CsvUploadEndpointTests
     [Fact]
     public async Task Upload_InvalidShopify_ReturnsBadRequest()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
         using var form = new MultipartFormDataContent();
 
         AddFile(form, "ShopifyFile",
@@ -129,7 +141,7 @@ public class CsvUploadEndpointTests
             "warehouse.csv", ValidWarehouse);
 
         using var response = await client.PostAsync(
-            "/api/audits/upload", form);
+            AuthenticatedAuditTestSession.UploadRoute, form);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,

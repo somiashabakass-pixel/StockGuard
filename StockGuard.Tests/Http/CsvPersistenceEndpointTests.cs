@@ -48,7 +48,11 @@ public class CsvPersistenceEndpointTests
 
         try
         {
-            using var client = _factory.CreateClient();
+            await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
             using var form = new MultipartFormDataContent();
 
             string shopify =
@@ -71,7 +75,7 @@ public class CsvPersistenceEndpointTests
                 "warehouse.csv", warehouse);
 
             using var response = await client.PostAsync(
-                "/api/audits/upload", form);
+                AuthenticatedAuditTestSession.UploadRoute, form);
 
             string body =
                 await response.Content.ReadAsStringAsync();

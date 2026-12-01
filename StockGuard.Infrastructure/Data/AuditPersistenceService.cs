@@ -1,3 +1,4 @@
+﻿using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using StockGuard.Core.Models;
@@ -11,6 +12,7 @@ public class AuditPersistenceService
         "UX_audit_runs_organization_idempotency";
 
     private readonly DbContextOptions<StockGuardDbContext> _options;
+    private readonly StockGuardDbContext? _sharedContext;
 
     public AuditPersistenceService()
         : this(CreateDefaultOptions())
@@ -21,6 +23,15 @@ public class AuditPersistenceService
         DbContextOptions<StockGuardDbContext> options)
     {
         _options = options;
+    }
+
+    public AuditPersistenceService(
+        DbContextOptions<StockGuardDbContext> options,
+        StockGuardDbContext sharedContext)
+        : this(options)
+    {
+        ArgumentNullException.ThrowIfNull(sharedContext);
+        _sharedContext = sharedContext;
     }
 
     private static DbContextOptions<StockGuardDbContext>
@@ -72,6 +83,14 @@ public class AuditPersistenceService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        EnsureSharedContextIsClean();
+        EnsureSharedTransaction();
+
+        EnsureSharedAuthorization(
+            organizationId,
+            storeId,
+            warehouseId);
+
         ValidateIdempotency(idempotencyKey, requestHash);
 
         DateTime normalizedStartedAtUtc =
@@ -93,8 +112,11 @@ public class AuditPersistenceService
             }
         }
 
-        await using var context =
-            new StockGuardDbContext(_options);
+        await using var ownedContext = _sharedContext is null
+            ? new StockGuardDbContext(_options)
+            : null;
+
+        var context = _sharedContext ?? ownedContext!;
 
         DateTime completedAtUtc =
             NormalizeTimestamp(DateTime.UtcNow);
@@ -153,6 +175,24 @@ public class AuditPersistenceService
                 postgres.SqlState == PostgresErrorCodes.UniqueViolation &&
                 postgres.ConstraintName == IdempotencyIndex)
         {
+
+            if (_sharedContext is not null)
+            {
+                var failedResults = context.ChangeTracker
+                    .Entries<AuditResultEntity>()
+                    .Where(entry =>
+                        entry.Entity.AuditRunId == auditRun.Id)
+                    .ToList();
+
+                foreach (var entry in failedResults)
+                {
+                    entry.State = EntityState.Detached;
+                }
+
+                context.Entry(auditRun).State =
+                    EntityState.Detached;
+            }
+
             var existing = await FindExistingAuditAsync(
                 organizationId,
                 storeId,
@@ -183,6 +223,13 @@ public class AuditPersistenceService
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        EnsureSharedTransaction();
+
+        EnsureSharedAuthorization(
+            organizationId,
+            storeId,
+            warehouseId);
 
         ValidateIdempotency(idempotencyKey, requestHash);
 
@@ -216,8 +263,11 @@ public class AuditPersistenceService
         string requestHash,
         CancellationToken cancellationToken)
     {
-        await using var context =
-            new StockGuardDbContext(_options);
+        await using var ownedContext = _sharedContext is null
+            ? new StockGuardDbContext(_options)
+            : null;
+
+        var context = _sharedContext ?? ownedContext!;
 
         var existing = await context.AuditRuns
             .AsNoTracking()
@@ -260,8 +310,20 @@ public class AuditPersistenceService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        await using var context =
-            new StockGuardDbContext(_options);
+        EnsureSharedTransaction();
+
+        if (_sharedContext is not null &&
+            !_sharedContext.HasAuditAuthorization(organizationId))
+        {
+            throw new InvalidOperationException(
+                "Shared audit persistence requires matching authorization.");
+        }
+
+        await using var ownedContext = _sharedContext is null
+            ? new StockGuardDbContext(_options)
+            : null;
+
+        var context = _sharedContext ?? ownedContext!;
 
         var audit = await context.AuditRuns
             .AsNoTracking()
@@ -274,6 +336,11 @@ public class AuditPersistenceService
         {
             return null;
         }
+
+        EnsureSharedAuthorization(
+            organizationId,
+            audit.StoreId,
+            audit.WarehouseId);
 
         if (audit.Status != "Completed" ||
             audit.CompletedAtUtc is not DateTime completedAtUtc)
@@ -322,6 +389,62 @@ public class AuditPersistenceService
             results.Count(x => x.Severity == "Low"),
             audit.TotalUnitsDiscrepancy,
             results.AsReadOnly());
+    }
+
+    private void EnsureSharedAuthorization(
+        Guid organizationId,
+        Guid storeId,
+        Guid warehouseId)
+    {
+        if (_sharedContext is not null &&
+            !_sharedContext.HasAuditAuthorization(
+                organizationId,
+                storeId,
+                warehouseId))
+        {
+            throw new InvalidOperationException(
+                "Shared audit persistence requires matching authorization.");
+        }
+    }
+
+    private void EnsureSharedTransaction()
+    {
+        if (_sharedContext is null)
+        {
+            return;
+        }
+
+        var transaction =
+            _sharedContext.Database.CurrentTransaction;
+
+        if (transaction is null)
+        {
+            throw new InvalidOperationException(
+                "Shared audit persistence requires an active transaction.");
+        }
+
+        if (transaction.GetDbTransaction().IsolationLevel !=
+            System.Data.IsolationLevel.ReadCommitted)
+        {
+            throw new InvalidOperationException(
+                "Shared audit persistence requires ReadCommitted isolation.");
+        }
+    }
+
+    private void EnsureSharedContextIsClean()
+    {
+        if (_sharedContext is null)
+        {
+            return;
+        }
+
+        _sharedContext.ChangeTracker.DetectChanges();
+
+        if (_sharedContext.ChangeTracker.HasChanges())
+        {
+            throw new InvalidOperationException(
+                "Audit persistence requires a context without pending changes.");
+        }
     }
 
     private static void ValidateIdempotency(

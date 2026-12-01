@@ -31,73 +31,110 @@ public class ProductionEndpointTests
     }
 
     [Theory]
-    [InlineData("Production")]
-    [InlineData("Staging")]
-    public async Task Save_IsBlocked(string environment)
+    [InlineData("compare")]
+    [InlineData("save")]
+    public async Task Audit_AnonymousRequest_IsBlocked(
+        string operation)
     {
-        var controller = new AuditsController(
-            new InventoryAuditService(),
-            new InventoryRiskService(),
-            new AuditPersistenceService(
-                CreateDisconnectedOptions()),
-            CreateEnvironment(environment),
-            NullLogger<AuditsController>.Instance);
+        using var factory = new StockGuardApiFactory();
 
-        var result = await controller.Save(
-            new AuditRequestDto());
+        factory.VerifyDatabaseIsolation();
 
-        Assert.IsType<NotFoundResult>(result.Result);
+        using var client = factory.CreateClient(
+            new Microsoft.AspNetCore.Mvc.Testing
+                .WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+                AllowAutoRedirect = false,
+                HandleCookies = false
+            });
+
+        var route = operation == "compare"
+            ? AuthenticatedAuditTestSession.CompareRoute
+            : AuthenticatedAuditTestSession.SaveRoute;
+
+        using var response = await client.PostAsync(
+            route, null);
+
+        Assert.Equal(
+            System.Net.HttpStatusCode.Unauthorized,
+            response.StatusCode);
     }
 
     [Theory]
-    [InlineData("Production")]
-    [InlineData("Staging")]
-    public async Task Upload_IsBlocked(string environment)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Upload_AnonymousRequest_IsBlocked(
+        bool legacyRoute)
     {
-        var controller = new CsvAuditsController(
-            new CsvUploadService(),
-            new InventoryAuditService(),
-            new InventoryRiskService(),
-            new AuditPersistenceService(
-                CreateDisconnectedOptions()),
-            CreateEnvironment(environment),
-            NullLogger<CsvAuditsController>.Instance);
+        using var factory = new StockGuardApiFactory();
 
-        var result = await controller.Upload(
-            new CsvAuditRequestDto());
+        factory.VerifyDatabaseIsolation();
 
-        Assert.IsType<NotFoundResult>(result.Result);
+        using var client = factory.CreateClient(
+            new Microsoft.AspNetCore.Mvc.Testing
+                .WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+                AllowAutoRedirect = false,
+                HandleCookies = false
+            });
+
+        var route = legacyRoute
+            ? "/api/audits/upload"
+            : AuthenticatedAuditTestSession.UploadRoute;
+
+        using var response = await client.PostAsync(
+            route, null);
+
+        Assert.Equal(
+            legacyRoute
+                ? System.Net.HttpStatusCode.NotFound
+                : System.Net.HttpStatusCode.Unauthorized,
+            response.StatusCode);
     }
 
-    [Theory]
-    [InlineData("Production")]
-    [InlineData("Staging")]
-    public async Task History_IsBlocked(string environment)
+    [Fact]
+    public async Task History_InsecureRequest_IsBlocked()
     {
         var controller = new AuditHistoryController(
             new AuditHistoryService(
                 CreateDisconnectedOptions()),
-            CreateEnvironment(environment));
+            null!,
+            null!);
 
-        var result = await controller.GetHistory();
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext =
+                new Microsoft.AspNetCore.Http.DefaultHttpContext()
+        };
 
-        Assert.IsType<NotFoundResult>(result.Result);
-    }
-
-    [Theory]
-    [InlineData("Production")]
-    [InlineData("Staging")]
-    public async Task Results_IsBlocked(string environment)
-    {
-        var controller = new AuditHistoryController(
-            new AuditHistoryService(
-                CreateDisconnectedOptions()),
-            CreateEnvironment(environment));
-
-        var result = await controller.GetResults(
+        var result = await controller.GetHistory(
             Guid.NewGuid());
 
-        Assert.IsType<NotFoundResult>(result.Result);
+        Assert.IsType<UnauthorizedResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Results_InsecureRequest_IsBlocked()
+    {
+        var controller = new AuditHistoryController(
+            new AuditHistoryService(
+                CreateDisconnectedOptions()),
+            null!,
+            null!);
+
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext =
+                new Microsoft.AspNetCore.Http.DefaultHttpContext()
+        };
+
+        var result = await controller.GetResults(
+            Guid.NewGuid(),
+            Guid.NewGuid());
+
+        Assert.IsType<UnauthorizedResult>(result.Result);
     }
 
     private sealed class TestWebHostEnvironment

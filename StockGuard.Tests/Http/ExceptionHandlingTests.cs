@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -44,7 +44,11 @@ public class ExceptionHandlingTests
                 });
             });
 
-        using var client = application.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory, application);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -59,7 +63,7 @@ public class ExceptionHandlingTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(
             (HttpStatusCode)expectedStatus,

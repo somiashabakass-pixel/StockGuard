@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using StockGuard.Infrastructure.Data;
 
 namespace StockGuard.Api.Services.Auth;
@@ -7,13 +7,16 @@ public sealed class SessionValidationService
 {
     private readonly StockGuardDbContext _context;
     private readonly SessionTokenGenerator _tokenGenerator;
+    private readonly TimeProvider _clock;
 
     public SessionValidationService(
         StockGuardDbContext context,
-        SessionTokenGenerator tokenGenerator)
+        SessionTokenGenerator tokenGenerator,
+        TimeProvider? clock = null)
     {
         _context = context;
         _tokenGenerator = tokenGenerator;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<SessionValidationResult> ValidateAsync(
@@ -42,7 +45,7 @@ public sealed class SessionValidationService
             return SessionValidationResult.Failure();
         }
 
-        var now = DateTime.UtcNow;
+        var now = _clock.GetUtcNow().UtcDateTime;
 
         if (session.RevokedAtUtc.HasValue ||
             session.IdleExpiresAtUtc <= now ||

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -12,12 +12,12 @@ namespace StockGuard.Tests.Http;
 public class CsvIdempotencyEndpointTests
     : IClassFixture<StockGuardApiFactory>
 {
-    private readonly HttpClient _client;
+    private readonly StockGuardApiFactory _factory;
 
     public CsvIdempotencyEndpointTests(
         StockGuardApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _factory = factory;
     }
 
     [Theory]
@@ -32,7 +32,11 @@ public class CsvIdempotencyEndpointTests
         string scenario,
         int expectedCount)
     {
-        await HttpTestData.InitializeAsync();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         string sku = $"CSV-IDEMPOTENCY-{Guid.NewGuid():N}"
             .ToUpperInvariant();
@@ -46,7 +50,7 @@ public class CsvIdempotencyEndpointTests
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
-                "/api/audits/upload");
+                AuthenticatedAuditTestSession.UploadRoute);
 
             using var form = new MultipartFormDataContent();
 
@@ -88,7 +92,7 @@ public class CsvIdempotencyEndpointTests
                 }
             }
 
-            return await _client.SendAsync(request);
+            return await client.SendAsync(request);
         }
 
         async Task<(Guid Id, DateTime CompletedAt)>

@@ -1,32 +1,74 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using StockGuard.Api.Services.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using StockGuard.Api.Dtos;
 using StockGuard.Infrastructure.Data;
 
 namespace StockGuard.Api.Controllers;
 
 [ApiController]
-[Route("api/audits/history")]
+[Route("api/organizations/{organizationId:guid}/audits/history")]
+[Authorize(Policy = "Organization.ViewAuditReports")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AuditHistoryController : ControllerBase
 {
     private readonly AuditHistoryService _historyService;
-    private readonly IWebHostEnvironment _environment;
+    private readonly OrganizationContextResolver _resolver;
+    private readonly OrganizationPermissionService _permissions;
 
     public AuditHistoryController(
         AuditHistoryService historyService,
-        IWebHostEnvironment environment)
+        OrganizationContextResolver resolver,
+        OrganizationPermissionService permissions)
     {
         _historyService = historyService;
-        _environment = environment;
+        _resolver = resolver;
+        _permissions = permissions;
     }
 
     [HttpGet]
     public async Task<ActionResult<List<AuditHistoryDto>>> GetHistory(
+        Guid organizationId,
         [FromQuery] int limit = 50,
         CancellationToken cancellationToken = default)
     {
-        if (!_environment.IsDevelopment() && !_environment.IsEnvironment("Testing"))
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Pragma"] = "no-cache";
+
+        if (!Request.IsHttps)
+            return Unauthorized();
+
+        if (Request.Headers.TryGetValue(
+                "Sec-Fetch-Site", out var fetchSite))
         {
-            return NotFound();
+            if (fetchSite.Count != 1 ||
+                !string.Equals(fetchSite[0],
+                    "same-origin",
+                    StringComparison.Ordinal))
+            {
+                return StatusCode(403);
+            }
+        }
+
+        if (organizationId == Guid.Empty)
+            return StatusCode(403);
+
+        var verified = await _resolver.ResolveAsync(
+            HttpContext,
+            organizationId,
+            cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (verified is null ||
+            verified.OrganizationId != organizationId ||
+            !_permissions.HasPermission(
+                verified,
+                OrganizationPermission.ViewAuditReports))
+        {
+            return StatusCode(403);
         }
 
         if (limit < 1 || limit > 100)
@@ -42,7 +84,7 @@ public class AuditHistoryController : ControllerBase
 
         var audits =
             await _historyService.GetAuditHistoryAsync(
-                DevelopmentDataService.OrganizationId,
+                verified.OrganizationId,
                 limit,
                 cancellationToken);
 
@@ -68,19 +110,54 @@ public class AuditHistoryController : ControllerBase
 
     [HttpGet("{auditId:guid}/results")]
     public async Task<ActionResult<List<AuditResultDto>>> GetResults(
+        Guid organizationId,
         Guid auditId,
         CancellationToken cancellationToken = default)
     {
-        if (!_environment.IsDevelopment() && !_environment.IsEnvironment("Testing"))
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Pragma"] = "no-cache";
+
+        if (!Request.IsHttps)
+            return Unauthorized();
+
+        if (Request.Headers.TryGetValue(
+                "Sec-Fetch-Site", out var fetchSite))
         {
-            return NotFound();
+            if (fetchSite.Count != 1 ||
+                !string.Equals(fetchSite[0],
+                    "same-origin",
+                    StringComparison.Ordinal))
+            {
+                return StatusCode(403);
+            }
+        }
+
+        if (organizationId == Guid.Empty)
+            return StatusCode(403);
+
+        var verified = await _resolver.ResolveAsync(
+            HttpContext,
+            organizationId,
+            cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (verified is null ||
+            verified.OrganizationId != organizationId ||
+            !_permissions.HasPermission(
+                verified,
+                OrganizationPermission.ViewAuditReports))
+        {
+            return StatusCode(403);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
 
         var results =
             await _historyService.GetAuditResultsAsync(
-                DevelopmentDataService.OrganizationId,
+                verified.OrganizationId,
                 auditId,
                 cancellationToken);
 

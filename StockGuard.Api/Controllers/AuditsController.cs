@@ -1,5 +1,7 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using StockGuard.Api.Services.Authorization;
 using StockGuard.Api.Dtos;
 using StockGuard.Api.Helpers;
 using StockGuard.Core.Models;
@@ -9,32 +11,32 @@ using StockGuard.Infrastructure.Data;
 namespace StockGuard.Api.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/organizations/{organizationId:guid}")]
+[Authorize(Policy = "Organization.RunAudits")]
+[ServiceFilter(typeof(AuditRequestSecurityFilter))]
 public class AuditsController : ControllerBase
 {
     private readonly InventoryAuditService _auditService;
     private readonly InventoryRiskService _riskService;
     private readonly AuditPersistenceService _persistenceService;
-    private readonly IWebHostEnvironment _environment;
     private readonly ILogger<AuditsController> _logger;
 
     public AuditsController(
         InventoryAuditService auditService,
         InventoryRiskService riskService,
         AuditPersistenceService persistenceService,
-        IWebHostEnvironment environment,
         ILogger<AuditsController> logger)
     {
         _auditService = auditService;
         _riskService = riskService;
         _persistenceService = persistenceService;
-        _environment = environment;
         _logger = logger;
     }
 
-    [HttpPost("compare")]
+    [HttpPost("audits/compare")]
     [RequestSizeLimit(10_000_000)]
     public ActionResult<AuditResponseDto> Compare(
+        [FromRoute] Guid organizationId,
         [FromBody] AuditRequestDto request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -56,18 +58,30 @@ public class AuditsController : ControllerBase
         return comparison;
     }
 
-    [HttpPost("save")]
+    [HttpPost("stores/{storeId:guid}/warehouses/{warehouseId:guid}/audits/save")]
     [RequestSizeLimit(10_000_000)]
     public async Task<ActionResult<AuditResponseDto>> Save(
+        [FromRoute] Guid organizationId,
+        [FromRoute] Guid storeId,
+        [FromRoute] Guid warehouseId,
         [FromBody] AuditRequestDto request, CancellationToken cancellationToken = default)
     {
-        if (!_environment.IsDevelopment() && !_environment.IsEnvironment("Testing"))
-        {
-            return NotFound();
-        }
-
         cancellationToken.ThrowIfCancellationRequested();
         var stopwatch = Stopwatch.StartNew();
+
+        var verified =
+            AuditRequestSecurityFilter.GetVerifiedContext(HttpContext);
+
+        if (verified is null ||
+            verified.OrganizationId != organizationId ||
+            verified.SessionId is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var authorizationLocks =
+            HttpContext.RequestServices
+                .GetRequiredService<AuditAuthorizationLockService>();
 
         if (!IdempotencyHeader.TryRead(
             Request.Headers,
@@ -97,9 +111,9 @@ public class AuditsController : ControllerBase
         if (idempotencyKey is not null)
         {
             requestHash = AuditRequestHashService.ComputeHash(
-                DevelopmentDataService.OrganizationId,
-                DevelopmentDataService.StoreId,
-                DevelopmentDataService.WarehouseId,
+                organizationId,
+                storeId,
+                warehouseId,
                 shopifyInventory,
                 warehouseInventory);
         }
@@ -110,11 +124,24 @@ public class AuditsController : ControllerBase
         {
             try
             {
+                await using var replayTransaction =
+                    await authorizationLocks.AcquireAsync(
+                        HttpContext,
+                        verified,
+                        storeId,
+                        warehouseId,
+                        cancellationToken);
+
+                if (replayTransaction is null)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden);
+                }
+
                 var existing =
                     await _persistenceService.TryGetExistingAuditAsync(
-                        DevelopmentDataService.OrganizationId,
-                        DevelopmentDataService.StoreId,
-                        DevelopmentDataService.WarehouseId,
+                        organizationId,
+                        storeId,
+                        warehouseId,
                         idempotencyKey,
                         requestHash!,
                         cancellationToken);
@@ -124,6 +151,19 @@ public class AuditsController : ControllerBase
                     var replayResponse =
                         AuditResponseMapper.FromPersistedSnapshot(
                             existing);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (!await authorizationLocks.TryCommitAsync(
+                        replayTransaction,
+                        HttpContext,
+                        verified,
+                        storeId,
+                        warehouseId,
+                        cancellationToken))
+                    {
+                        return StatusCode(StatusCodes.Status403Forbidden);
+                    }
 
                     stopwatch.Stop();
 
@@ -158,15 +198,28 @@ public class AuditsController : ControllerBase
 
         cancellationToken.ThrowIfCancellationRequested();
 
+        await using var saveTransaction =
+            await authorizationLocks.AcquireAsync(
+                HttpContext,
+                verified,
+                storeId,
+                warehouseId,
+                cancellationToken);
+
+        if (saveTransaction is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         AuditSaveResult savedAudit;
 
         try
         {
             savedAudit =
                 await _persistenceService.SaveAuditWithDetailsAsync(
-                    DevelopmentDataService.OrganizationId,
-                    DevelopmentDataService.StoreId,
-                    DevelopmentDataService.WarehouseId,
+                    organizationId,
+                    storeId,
+                    warehouseId,
                     startedAtUtc,
                     results,
                     risk,
@@ -185,13 +238,27 @@ public class AuditsController : ControllerBase
 
 PersistedAuditSnapshot snapshot =
     await _persistenceService.GetPersistedAuditAsync(
-        DevelopmentDataService.OrganizationId,
+        organizationId,
         savedAudit.AuditId,
         cancellationToken)
     ?? throw new InvalidOperationException(
         "The saved audit could not be retrieved.");
 
-        AuditResponseDto response = AuditResponseMapper.FromPersistedSnapshot(snapshot);
+        AuditResponseDto response =
+            AuditResponseMapper.FromPersistedSnapshot(snapshot);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!await authorizationLocks.TryCommitAsync(
+            saveTransaction,
+            HttpContext,
+            verified,
+            storeId,
+            warehouseId,
+            cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
 
 
         stopwatch.Stop();

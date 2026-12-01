@@ -28,7 +28,6 @@ public class ControllerCancellationTests
             new InventoryRiskService(),
             new AuditPersistenceService(
                 CreateDisconnectedOptions()),
-            new TestingEnvironment(),
             NullLogger<AuditsController>.Instance);
 
         using var cancellation =
@@ -38,6 +37,9 @@ public class ControllerCancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => controller.Save(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
                 new AuditRequestDto(),
                 cancellation.Token));
     }
@@ -51,7 +53,6 @@ public class ControllerCancellationTests
             new InventoryRiskService(),
             new AuditPersistenceService(
                 CreateDisconnectedOptions()),
-            new TestingEnvironment(),
             NullLogger<CsvAuditsController>.Instance);
 
         using var cancellation =
@@ -61,6 +62,9 @@ public class ControllerCancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => controller.Upload(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
                 new CsvAuditRequestDto(),
                 cancellation.Token));
     }
@@ -71,7 +75,7 @@ public class ControllerCancellationTests
         var controller = new AuditHistoryController(
             new AuditHistoryService(
                 CreateDisconnectedOptions()),
-            new TestingEnvironment());
+            null!, null!);
 
         using var cancellation =
             new CancellationTokenSource();
@@ -79,7 +83,7 @@ public class ControllerCancellationTests
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => controller.GetHistory(
+            () => controller.GetHistory(Guid.NewGuid(),
                 50,
                 cancellation.Token));
     }
@@ -90,7 +94,7 @@ public class ControllerCancellationTests
         var controller = new AuditHistoryController(
             new AuditHistoryService(
                 CreateDisconnectedOptions()),
-            new TestingEnvironment());
+            null!, null!);
 
         using var cancellation =
             new CancellationTokenSource();
@@ -98,7 +102,7 @@ public class ControllerCancellationTests
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => controller.GetResults(
+            () => controller.GetResults(Guid.NewGuid(),
                 Guid.NewGuid(),
                 cancellation.Token));
     }

@@ -1,4 +1,4 @@
-using StockGuard.Api.Services.Auth;
+﻿using StockGuard.Api.Services.Auth;
 using Microsoft.AspNetCore.Identity;
 using StockGuard.Infrastructure.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -106,6 +106,7 @@ builder.Services.AddSingleton<ILoginTimingProtection>(
 builder.Services.AddScoped<LoginService>();
 builder.Services.AddSingleton<SessionTokenGenerator>();
 builder.Services.AddScoped<SessionCreationService>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddScoped<SessionValidationService>();
 builder.Services.AddScoped<SessionRenewalService>();
 builder.Services.AddScoped<SessionRevocationService>();
@@ -158,7 +159,8 @@ builder.Services.AddScoped<InventoryRiskService>();
 
 builder.Services.AddScoped<AuditPersistenceService>(sp =>
     new AuditPersistenceService(
-        sp.GetRequiredService<DbContextOptions<StockGuardDbContext>>()));
+        sp.GetRequiredService<DbContextOptions<StockGuardDbContext>>(),
+        sp.GetRequiredService<StockGuardDbContext>()));
 
 builder.Services.AddScoped<AuditHistoryService>(sp =>
     new AuditHistoryService(
@@ -171,6 +173,28 @@ StockGuard.Api.Services.Auth.AuthenticationRateLimiting
         builder.Services,
         builder.Configuration,
         isTesting);
+
+builder.Services.AddScoped<
+    StockGuard.Api.Services.Authorization.OrganizationMembershipService>();
+
+builder.Services.AddScoped<
+    StockGuard.Api.Services.Authorization.OrganizationContextResolver>();
+
+builder.Services.AddSingleton<
+    StockGuard.Api.Services.Authorization.OrganizationPermissionService>();
+
+builder.Services.AddScoped<
+    StockGuard.Api.Services.Authorization.AuditResourceAuthorizationService>();
+
+builder.Services.AddScoped<
+    StockGuard.Api.Services.Authorization.AuditRequestSecurityFilter>();
+
+builder.Services.AddScoped<
+    StockGuard.Api.Services.Authorization.AuditAuthorizationLockService>();
+
+StockGuard.Api.Services.Authorization
+    .OrganizationAuthorizationPolicies
+    .AddOrganizationAuthorization(builder.Services);
 
 var app = builder.Build();
 

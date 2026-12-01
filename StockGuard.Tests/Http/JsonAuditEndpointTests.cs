@@ -21,7 +21,11 @@ public class JsonAuditEndpointTests
     [Fact]
     public async Task Compare_ValidInventory_ReturnsCorrectSummary()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -41,7 +45,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -86,7 +90,11 @@ public class JsonAuditEndpointTests
         string expectedStatus,
         string expectedSeverity)
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -109,7 +117,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -132,7 +140,11 @@ public class JsonAuditEndpointTests
     [Fact]
     public async Task Compare_NegativeQuantity_ReturnsBadRequest()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -147,7 +159,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -157,7 +169,11 @@ public class JsonAuditEndpointTests
     [Fact]
     public async Task Compare_DuplicateSku_ReturnsBadRequest()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -173,7 +189,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -183,7 +199,11 @@ public class JsonAuditEndpointTests
     [Fact]
     public async Task Compare_EmptyInventory_ReturnsBadRequest()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -195,7 +215,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -205,7 +225,11 @@ public class JsonAuditEndpointTests
     [Fact]
     public async Task Compare_EmptySku_ReturnsBadRequest()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -220,7 +244,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -230,7 +254,11 @@ public class JsonAuditEndpointTests
     [Fact]
     public async Task Compare_NormalizedSku_MatchesCorrectly()
     {
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         var request = new
         {
@@ -245,7 +273,7 @@ public class JsonAuditEndpointTests
         };
 
         using var response = await client.PostAsJsonAsync(
-            "/api/audits/compare", request);
+            AuthenticatedAuditTestSession.CompareRoute, request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 

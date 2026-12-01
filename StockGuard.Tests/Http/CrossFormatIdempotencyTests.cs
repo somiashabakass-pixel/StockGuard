@@ -12,12 +12,12 @@ namespace StockGuard.Tests.Http;
 public class CrossFormatIdempotencyTests
     : IClassFixture<StockGuardApiFactory>
 {
-    private readonly HttpClient _client;
+    private readonly StockGuardApiFactory _factory;
 
     public CrossFormatIdempotencyTests(
         StockGuardApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _factory = factory;
     }
 
     [Theory]
@@ -29,7 +29,11 @@ public class CrossFormatIdempotencyTests
         bool jsonFirst,
         bool conflictingRequest)
     {
-        await HttpTestData.InitializeAsync();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         string sku = $"CROSS-{Guid.NewGuid():N}"
             .ToUpperInvariant();
@@ -46,8 +50,8 @@ public class CrossFormatIdempotencyTests
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 useJson
-                    ? "/api/audits/save"
-                    : "/api/audits/upload");
+                    ? AuthenticatedAuditTestSession.SaveRoute
+                    : AuthenticatedAuditTestSession.UploadRoute);
 
             request.Headers.Add(
                 "Idempotency-Key", key);
@@ -105,7 +109,7 @@ public class CrossFormatIdempotencyTests
                 request.Content = form;
             }
 
-            return await _client.SendAsync(request);
+            return await client.SendAsync(request);
         }
 
         try

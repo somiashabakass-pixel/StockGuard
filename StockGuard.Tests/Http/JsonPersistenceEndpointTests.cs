@@ -31,7 +31,11 @@ public class JsonPersistenceEndpointTests
 
         try
         {
-            using var client = _factory.CreateClient();
+            await using var auditSession =
+                await AuthenticatedAuditTestSession.CreateAsync(
+                    _factory);
+
+            var client = auditSession.Client;
 
             var request = new
             {
@@ -51,7 +55,7 @@ public class JsonPersistenceEndpointTests
             };
 
             using var response = await client.PostAsJsonAsync(
-                "/api/audits/save", request);
+                AuthenticatedAuditTestSession.SaveRoute, request);
 
             string body =
                 await response.Content.ReadAsStringAsync();
@@ -129,8 +133,11 @@ public class JsonPersistenceEndpointTests
                 0L,
                 savedAudit.CompletedAtUtc.Value.Ticks % 10);
 
-            using var historyResponse = await client.GetAsync(
-                "/api/audits/history?limit=100");
+        await using var historySession = await AuthenticatedTestSession.CreateAsync(
+            _factory, DevelopmentDataService.OrganizationId);
+
+            using var historyResponse = await historySession.Client.GetAsync(
+            $"/api/organizations/{historySession.OrganizationId:D}/audits/history?limit=100");
 
             Assert.Equal(
                 HttpStatusCode.OK,
@@ -158,8 +165,8 @@ public class JsonPersistenceEndpointTests
                 historyAudit.GetProperty("totalUnitsDiscrepancy")
                     .GetInt32());
 
-            using var resultsResponse = await client.GetAsync(
-                $"/api/audits/history/{auditId}/results");
+            using var resultsResponse = await historySession.Client.GetAsync(
+            $"/api/organizations/{historySession.OrganizationId:D}/audits/history/{auditId}/results");
 
             Assert.Equal(
                 HttpStatusCode.OK,
@@ -252,8 +259,11 @@ public class JsonPersistenceEndpointTests
     {
         using var client = _factory.CreateClient();
 
-        using var response = await client.GetAsync(
-            $"/api/audits/history?limit={limit}");
+        await HttpTestData.InitializeAsync();
+        await using var session = await AuthenticatedTestSession.CreateAsync(
+            _factory, DevelopmentDataService.OrganizationId);
+        using var response = await session.Client.GetAsync(
+            $"/api/organizations/{session.OrganizationId:D}/audits/history?limit={limit}");
 
         Assert.Equal(
             HttpStatusCode.BadRequest,
@@ -265,8 +275,11 @@ public class JsonPersistenceEndpointTests
     {
         using var client = _factory.CreateClient();
 
-        using var response = await client.GetAsync(
-            $"/api/audits/history/{Guid.NewGuid()}/results");
+        await HttpTestData.InitializeAsync();
+        await using var session = await AuthenticatedTestSession.CreateAsync(
+            _factory, DevelopmentDataService.OrganizationId);
+        using var response = await session.Client.GetAsync(
+            $"/api/organizations/{session.OrganizationId:D}/audits/history/{Guid.NewGuid()}/results");
 
         Assert.Equal(
             HttpStatusCode.NotFound,

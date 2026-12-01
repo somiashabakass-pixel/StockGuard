@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using StockGuard.Tests.Integration;
@@ -9,12 +9,12 @@ namespace StockGuard.Tests.Http;
 public class JsonIdempotencyEndpointTests
     : IClassFixture<StockGuardApiFactory>
 {
-    private readonly HttpClient _client;
+    private readonly StockGuardApiFactory _factory;
 
     public JsonIdempotencyEndpointTests(
         StockGuardApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _factory = factory;
     }
 
     [Theory]
@@ -28,7 +28,11 @@ public class JsonIdempotencyEndpointTests
     public async Task Save_ShouldEnforceIdempotency(
         string scenario)
     {
-        await HttpTestData.InitializeAsync();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         string sku =
             $"IDEMPOTENCY-{Guid.NewGuid():N}"
@@ -43,7 +47,7 @@ public class JsonIdempotencyEndpointTests
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
-                "/api/audits/save");
+                AuthenticatedAuditTestSession.SaveRoute);
 
             request.Content = JsonContent.Create(new
             {
@@ -73,7 +77,7 @@ public class JsonIdempotencyEndpointTests
                 }
             }
 
-            return await _client.SendAsync(request);
+            return await client.SendAsync(request);
         }
 
         async Task<Guid> ReadAuditIdAsync(

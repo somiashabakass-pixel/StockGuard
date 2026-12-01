@@ -13,12 +13,12 @@ namespace StockGuard.Tests.Http;
 public class PersistedResponseReplayTests
     : IClassFixture<StockGuardApiFactory>
 {
-    private readonly HttpClient _client;
+    private readonly StockGuardApiFactory _factory;
 
     public PersistedResponseReplayTests(
         StockGuardApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _factory = factory;
     }
 
     [Theory]
@@ -30,7 +30,11 @@ public class PersistedResponseReplayTests
         bool firstIsJson,
         bool retryIsJson)
     {
-        await HttpTestData.InitializeAsync();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
 
         string sku = $"REPLAY-{Guid.NewGuid():N}"
             .ToUpperInvariant();
@@ -45,8 +49,8 @@ public class PersistedResponseReplayTests
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 useJson
-                    ? "/api/audits/save"
-                    : "/api/audits/upload");
+                    ? AuthenticatedAuditTestSession.SaveRoute
+                    : AuthenticatedAuditTestSession.UploadRoute);
 
             request.Headers.Add("Idempotency-Key", key);
 
@@ -90,7 +94,7 @@ public class PersistedResponseReplayTests
             }
 
             using var response =
-                await _client.SendAsync(request);
+                await client.SendAsync(request);
 
             Assert.Equal(
                 HttpStatusCode.OK,

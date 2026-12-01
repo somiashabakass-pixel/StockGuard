@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -95,7 +95,11 @@ public class CalculationBypassTests
                 });
             });
 
-        using var client = factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory, factory);
+
+        var client = session.Client;
 
         string sku =
             $"BYPASS-{Guid.NewGuid():N}".ToUpperInvariant();
@@ -112,8 +116,8 @@ public class CalculationBypassTests
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 useJson
-                    ? "/api/audits/save"
-                    : "/api/audits/upload");
+                    ? AuthenticatedAuditTestSession.SaveRoute
+                    : AuthenticatedAuditTestSession.UploadRoute);
 
             request.Headers.Add("Idempotency-Key", key);
 

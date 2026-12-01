@@ -30,7 +30,15 @@ public class HttpCancellationTests
         string sku =
             $"CANCEL-{Guid.NewGuid():N}".ToUpperInvariant();
 
-        using var client = _factory.CreateClient();
+        await using var session =
+            await AuthenticatedAuditTestSession.CreateAsync(
+                _factory);
+
+        var client = session.Client;
+
+        var route = endpoint == "compare"
+            ? AuthenticatedAuditTestSession.CompareRoute
+            : AuthenticatedAuditTestSession.SaveRoute;
 
         using var cancellation =
             new CancellationTokenSource();
@@ -54,7 +62,7 @@ public class HttpCancellationTests
             {
                 using var response =
                     await client.PostAsJsonAsync(
-                        $"/api/audits/{endpoint}",
+                        route,
                         request,
                         cancellation.Token);
             });
@@ -86,7 +94,7 @@ public class HttpCancellationTests
             async () =>
             {
                 using var response = await client.GetAsync(
-                    "/api/audits/history",
+                    $"/api/organizations/{Guid.NewGuid():D}/audits/history",
                     cancellation.Token);
             });
     }
@@ -105,7 +113,7 @@ public class HttpCancellationTests
             async () =>
             {
                 using var response = await client.GetAsync(
-                    $"/api/audits/history/{Guid.NewGuid()}/results",
+                    $"/api/organizations/{Guid.NewGuid():D}/audits/history/{Guid.NewGuid()}/results",
                     cancellation.Token);
             });
     }

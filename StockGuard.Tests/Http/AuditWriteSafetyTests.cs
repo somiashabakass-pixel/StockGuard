@@ -37,7 +37,18 @@ public class AuditWriteSafetyTests
 
         try
         {
-            using var client = _factory.CreateClient();
+            await using var session =
+                await AuthenticatedAuditTestSession.CreateAsync(
+                    _factory);
+
+            var client = session.Client;
+
+            var route = endpoint switch
+            {
+                "compare" => AuthenticatedAuditTestSession.CompareRoute,
+                "save" => AuthenticatedAuditTestSession.SaveRoute,
+                _ => throw new ArgumentOutOfRangeException(nameof(endpoint))
+            };
 
             var request = new
             {
@@ -56,7 +67,7 @@ public class AuditWriteSafetyTests
             };
 
             using var response = await client.PostAsJsonAsync(
-                $"/api/audits/{endpoint}", request);
+                route, request);
 
             Assert.Equal(
                 (HttpStatusCode)expectedStatus,
