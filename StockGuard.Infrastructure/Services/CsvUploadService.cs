@@ -34,11 +34,25 @@ public class CsvUploadService
             cancellationToken);
     }
 
+    internal List<InventoryRecord> ReadLocalInventory(
+        Stream stream,
+        string quantityColumn,
+        CancellationToken cancellationToken = default)
+    {
+        return ReadInventory(
+            stream,
+            quantityColumn,
+            false,
+            cancellationToken,
+            enforceUploadLimits: false);
+    }
+
     private List<InventoryRecord> ReadInventory(
         Stream stream,
         string quantityColumn,
         bool requireLocation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool enforceUploadLimits = true)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
@@ -50,7 +64,7 @@ public class CsvUploadService
                 "The uploaded file must be readable and seekable.");
         }
 
-        if (stream.Length > MaxFileSize)
+        if (enforceUploadLimits && stream.Length > MaxFileSize)
         {
             throw new InvalidDataException(
                 "The CSV file exceeds the 5 MB limit.");
@@ -181,13 +195,13 @@ public class CsvUploadService
                     }
                 }
 
-                if (inventory.Count >= MaxRecords)
+                if (enforceUploadLimits && inventory.Count >= MaxRecords)
                 {
                     throw new InvalidDataException(
                         "The CSV exceeds 10,000 inventory records.");
                 }
 
-                if (requireLocation)
+                if (requireLocation || (quantityColumn == "On hand (current)" && normalizedHeaders.Contains("LOCATION")))
                 {
                     string location =
                         csv.GetField("Location")?.Trim()
