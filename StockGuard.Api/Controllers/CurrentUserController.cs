@@ -77,18 +77,48 @@ public sealed class CurrentUserController : ControllerBase
             return Unauthorized();
         }
 
-        var profile = await _context.Users
+        var sessionIdentifiers = identities[0]
+            .FindAll(SessionAuthenticationHandler.SessionIdClaim)
+            .ToArray();
+
+        if (sessionIdentifiers.Length != 1 ||
+            !Guid.TryParse(
+                sessionIdentifiers[0].Value,
+                out var sessionId) ||
+            sessionId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var now = DateTime.UtcNow;
+
+        var profile = await _context.UserSessions
             .AsNoTracking()
-            .Where(user =>
-                user.Id == userId &&
-                user.IsActive &&
-                user.EmailConfirmed)
-            .Select(user => new
+            .Where(session =>
+                session.Id == sessionId &&
+                session.UserId == userId &&
+                session.RevokedAtUtc == null &&
+                session.IdleExpiresAtUtc > now &&
+                session.AbsoluteExpiresAtUtc > now &&
+                session.CreatedAtUtc <= now &&
+                session.LastSeenAtUtc <= now &&
+                session.User.IsActive &&
+                session.User.EmailConfirmed &&
+                !session.User.TwoFactorEnabled &&
+                (!session.User.LockoutEnabled ||
+                 session.User.LockoutEnd == null ||
+                 session.User.LockoutEnd <= new DateTimeOffset(now)) &&
+                session.User.SecurityStamp != null &&
+                session.User.SecurityStamp.Trim() != "" &&
+                session.User.SecurityStamp == session.SecurityStamp)
+            .Select(session => new
             {
-                userId = user.Id,
-                firstName = user.FirstName,
-                lastName = user.LastName,
-                email = user.Email
+                userId = session.UserId,
+                firstName = session.User.FirstName,
+                lastName = session.User.LastName,
+                email = session.User.Email,
+                idleExpiresAtUtc = session.IdleExpiresAtUtc,
+                absoluteExpiresAtUtc = session.AbsoluteExpiresAtUtc
             })
             .SingleOrDefaultAsync(cancellationToken);
 

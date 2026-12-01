@@ -4,7 +4,7 @@ export interface LoginRequest {
   readonly rememberMe: boolean;
 }
 
-export interface CurrentUser {
+export interface CurrentUser extends SessionExpiration {
   readonly userId: string;
   readonly firstName: string;
   readonly lastName: string;

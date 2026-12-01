@@ -258,3 +258,34 @@ a.nav-item:hover {
   font-size: 12px;
   font-weight: 600;
 }
+
+
+.session-recovery {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.session-recovery-card {
+  width: 100%;
+  max-width: 480px;
+  box-sizing: border-box;
+  padding: 32px;
+  border: 1px solid var(--sg-border);
+  border-radius: var(--sg-radius-md);
+  background: var(--sg-surface);
+  box-shadow: var(--sg-shadow-sm);
+}
+
+.session-recovery-card h1 {
+  margin: 0 0 16px;
+  color: var(--sg-text);
+  font-size: 24px;
+}
+
+.session-recovery-card p {
+  margin: 0 0 24px;
+  color: var(--sg-text-secondary);
+  line-height: 1.6;
+}

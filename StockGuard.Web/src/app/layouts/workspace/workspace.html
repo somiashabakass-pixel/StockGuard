@@ -1,4 +1,37 @@
-﻿<div class="workspace">
+@if (!auth.isAuthenticated()) {
+  <main class="session-recovery">
+    <section class="session-recovery-card"
+             aria-labelledby="session-recovery-title">
+
+      <h1 id="session-recovery-title">
+        Workspace access paused
+      </h1>
+
+      @if (auth.status() === 'unavailable') {
+        <p role="status">
+          Your connection or session could not be verified.
+          Protected business information is temporarily hidden.
+        </p>
+
+        <button mat-flat-button
+                type="button"
+                [disabled]="auth.busy()"
+                (click)="auth.recoverSession()">
+          {{ auth.busy() ? 'Verifying...' : 'Try again' }}
+        </button>
+      } @else {
+        <p role="status">
+          Please sign in to continue securely.
+        </p>
+
+        <a mat-button routerLink="/login">
+          Go to sign in
+        </a>
+      }
+    </section>
+  </main>
+} @else {
+<div class="workspace">
   <aside
     id="workspace-sidebar"
     class="sidebar"
@@ -148,3 +181,5 @@
   </div>
 </div>
 
+
+}

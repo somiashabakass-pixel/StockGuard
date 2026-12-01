@@ -1,3 +1,4 @@
+import { authInterceptor } from './core/auth/auth.interceptor';
 import { SessionActivityService } from './core/auth/session-activity.service';
 import { inject, provideAppInitializer } from '@angular/core';
 import { AuthService } from './core/auth/auth.service';
@@ -5,6 +6,7 @@ import { AuthService } from './core/auth/auth.service';
 import {
   provideHttpClient,
   withXsrfConfiguration,
+  withInterceptors,
 } from '@angular/common/http';
 
 import { PLATFORM_CONTEXT } from './platform/platform-context';
@@ -25,6 +27,7 @@ export const appConfig: ApplicationConfig = {
       activity.start();
     }),
     provideHttpClient(
+      withInterceptors([authInterceptor]),
       withXsrfConfiguration({
         cookieName: 'XSRF-TOKEN',
         headerName: 'X-XSRF-TOKEN',

@@ -1368,7 +1368,7 @@ public sealed class LoginLifecycleTests
     }
 
     [Fact]
-    public async Task CurrentUser_ReturnsOnlyCustomerProfile()
+    public async Task CurrentUser_ReturnsOnlyProfileAndSessionExpiration()
     {
         await WithAccountAsync(async user =>
         {
@@ -1397,7 +1397,7 @@ public sealed class LoginLifecycleTests
             var profile = document.RootElement;
 
             Assert.Equal(
-                4,
+                6,
                 profile.EnumerateObject().Count());
 
             Assert.Equal(
@@ -1415,6 +1415,20 @@ public sealed class LoginLifecycleTests
             Assert.Equal(
                 user.Email,
                 profile.GetProperty("email").GetString());
+
+            var idleExpiration =
+                profile.GetProperty("idleExpiresAtUtc")
+                    .GetDateTimeOffset();
+
+            var absoluteExpiration =
+                profile.GetProperty("absoluteExpiresAtUtc")
+                    .GetDateTimeOffset();
+
+            Assert.Equal(TimeSpan.Zero, idleExpiration.Offset);
+            Assert.Equal(TimeSpan.Zero, absoluteExpiration.Offset);
+
+            Assert.True(idleExpiration > DateTimeOffset.UtcNow);
+            Assert.True(absoluteExpiration >= idleExpiration);
 
             Assert.DoesNotContain(token, body);
         });

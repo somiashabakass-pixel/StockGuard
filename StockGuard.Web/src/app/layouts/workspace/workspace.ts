@@ -1,5 +1,5 @@
-﻿import { OrganizationService } from '../../core/organizations/organization.service';
-import { DestroyRef, effect } from '@angular/core';
+import { OrganizationService } from '../../core/organizations/organization.service';
+import { DestroyRef, effect, untracked } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -26,10 +26,25 @@ export class Workspace {
       const authenticated = this.auth.isAuthenticated();
       const userId = this.auth.user()?.userId;
 
-      if (authenticated && userId) {
-        void this.organizations.load();
-      } else {
-        this.organizations.clear();
+      untracked(() => {
+        if (authenticated && userId) {
+          void this.organizations.load();
+        } else {
+          this.organizations.clear();
+        }
+      });
+    });
+
+    effect(() => {
+      const status = this.auth.status();
+      const busy = this.auth.busy();
+
+      if (status === 'anonymous' && !busy) {
+        untracked(() => {
+          void this.router.navigateByUrl('/login', {
+            replaceUrl: true,
+          });
+        });
       }
     });
 
@@ -75,10 +90,6 @@ export class Workspace {
 
     try {
       await this.auth.logout();
-
-      await this.router.navigateByUrl('/login', {
-        replaceUrl: true,
-      });
     } catch {
       this.logoutError.set(
         'Sign-out could not be confirmed. Please try again.',
