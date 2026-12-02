@@ -27,6 +27,63 @@ public sealed class InventoryAnalyticsController : ControllerBase
         _permissions = permissions;
     }
 
+    [HttpGet("filter-options")]
+    public async Task<IActionResult> GetFilterOptions(
+        Guid organizationId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Pragma"] = "no-cache";
+
+        if (!Request.IsHttps)
+        {
+            return Unauthorized();
+        }
+
+        if (Request.Headers.TryGetValue(
+                "Sec-Fetch-Site", out var fetchSite))
+        {
+            if (fetchSite.Count != 1 ||
+                !string.Equals(
+                    fetchSite[0],
+                    "same-origin",
+                    StringComparison.Ordinal))
+            {
+                return StatusCode(403);
+            }
+        }
+
+        if (organizationId == Guid.Empty)
+        {
+            return StatusCode(403);
+        }
+
+        var verified = await _resolver.ResolveAsync(
+            HttpContext,
+            organizationId,
+            cancellationToken);
+
+        if (verified is null ||
+            verified.OrganizationId != organizationId ||
+            !_permissions.HasPermission(
+                verified,
+                OrganizationPermission.ViewDashboard) ||
+            !_permissions.HasPermission(
+                verified,
+                OrganizationPermission.ViewAuditReports))
+        {
+            return StatusCode(403);
+        }
+
+        var options = await _analytics.GetFilterOptionsAsync(
+            verified.OrganizationId,
+            cancellationToken);
+
+        return Ok(options);
+    }
+
     [HttpGet("summary")]
     public async Task<IActionResult> GetSummary(
         Guid organizationId,

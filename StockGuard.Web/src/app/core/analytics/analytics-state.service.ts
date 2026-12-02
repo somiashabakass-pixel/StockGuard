@@ -12,6 +12,8 @@ import { OrganizationService } from '../organizations/organization.service';
 import { AuthService } from '../auth/auth.service';
 
 import { AnalyticsApiService } from './analytics-api.service';
+import { AnalyticsFilterStateService } from './analytics-filter-state.service';
+import { AnalyticsFilters } from './analytics.models';
 
 import {
   AnalyticsSummaryResponse,
@@ -28,6 +30,7 @@ interface AnalyticsState {
   readonly organizationId: string | null;
   readonly userId: string | null;
   readonly requestVersion: number;
+  readonly filters?: AnalyticsFilters;
   readonly status: AnalyticsStatus;
   readonly summary: AnalyticsSummaryResponse | null;
   readonly error: string | null;
@@ -36,6 +39,7 @@ interface AnalyticsState {
 @Injectable()
 export class AnalyticsStateService {
   private readonly api = inject(AnalyticsApiService);
+  private readonly filterState = inject(AnalyticsFilterStateService);
   private readonly organizations = inject(OrganizationService);
   private readonly auth = inject(AuthService);
 
@@ -60,6 +64,7 @@ export class AnalyticsStateService {
       state.organizationId !==
         this.organizations.context()?.organizationId ||
       state.userId !== this.auth.user()?.userId ||
+      state.filters !== this.filterState.filters() ||
       state.requestVersion !== this.requestVersion()
     ) {
       return null;
@@ -92,6 +97,7 @@ export class AnalyticsStateService {
 
       const userId = this.auth.user()?.userId ?? null;
       const requestVersion = this.requestVersion();
+      const filters = this.filterState.filters();
 
       if (
         !organizationId ||
@@ -111,6 +117,7 @@ export class AnalyticsStateService {
       }
 
       const requestContext = {
+        filters,
         organizationId,
         userId,
         requestVersion,
@@ -128,10 +135,11 @@ export class AnalyticsStateService {
         this.auth.user()?.userId === userId &&
         this.organizations.context()?.organizationId ===
           organizationId &&
+        this.filterState.filters() === filters &&
         this.requestVersion() === requestVersion;
 
       const subscription = this.api
-        .getSummary(organizationId)
+        .getSummary(organizationId, filters)
         .subscribe({
           next: summary => {
             if (!isCurrentRequest()) {

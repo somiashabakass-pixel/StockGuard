@@ -11,6 +11,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { OrganizationService } from '../organizations/organization.service';
 import { AuthService } from '../auth/auth.service';
 import { AnalyticsApiService } from './analytics-api.service';
+import { AnalyticsFilterStateService } from './analytics-filter-state.service';
+import { AnalyticsFilters } from './analytics.models';
 
 import {
   AnalyticsReportingInterval,
@@ -28,6 +30,7 @@ interface HistoryState {
   readonly organizationId: string | null;
   readonly userId: string | null;
   readonly requestVersion: number;
+  readonly filters?: AnalyticsFilters;
   readonly interval: AnalyticsReportingInterval;
   readonly status: HistoryStatus;
   readonly history: InventoryHistoryResponse | null;
@@ -37,6 +40,7 @@ interface HistoryState {
 @Injectable()
 export class InventoryHistoryStateService {
   private readonly api = inject(AnalyticsApiService);
+  private readonly filterState = inject(AnalyticsFilterStateService);
   private readonly organizations = inject(OrganizationService);
   private readonly auth = inject(AuthService);
 
@@ -67,6 +71,7 @@ export class InventoryHistoryStateService {
       state.organizationId !==
         this.organizations.context()?.organizationId ||
       state.userId !== this.auth.user()?.userId ||
+      state.filters !== this.filterState.filters() ||
       state.requestVersion !== this.requestVersion() ||
       state.interval !== this.selectedInterval()
     ) {
@@ -102,6 +107,7 @@ export class InventoryHistoryStateService {
 
       const userId = this.auth.user()?.userId ?? null;
       const requestVersion = this.requestVersion();
+      const filters = this.filterState.filters();
       const interval = this.selectedInterval();
 
       if (
@@ -123,6 +129,7 @@ export class InventoryHistoryStateService {
       }
 
       const requestContext = {
+        filters,
         organizationId,
         userId,
         requestVersion,
@@ -141,11 +148,12 @@ export class InventoryHistoryStateService {
         this.auth.user()?.userId === userId &&
         this.organizations.context()?.organizationId ===
           organizationId &&
+        this.filterState.filters() === filters &&
         this.requestVersion() === requestVersion &&
         this.selectedInterval() === interval;
 
       const subscription = this.api
-        .getHistory(organizationId, interval)
+        .getHistory(organizationId, interval, filters)
         .subscribe({
           next: history => {
             if (!isCurrentRequest()) {

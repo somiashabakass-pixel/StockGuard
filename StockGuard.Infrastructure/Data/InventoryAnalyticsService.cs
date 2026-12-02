@@ -14,6 +14,50 @@ public sealed class InventoryAnalyticsService
         _context = context;
     }
 
+    public async Task<AnalyticsFilterOptions> GetFilterOptionsAsync(
+        Guid organizationId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Organization ID is required.",
+                nameof(organizationId));
+        }
+
+        var stores = await _context.Stores
+            .AsNoTracking()
+            .Where(store =>
+                store.OrganizationId == organizationId)
+            .OrderByDescending(store => store.IsActive)
+            .ThenBy(store => store.Name)
+            .ThenBy(store => store.Id)
+            .Select(store => new AnalyticsResourceOption(
+                store.Id,
+                store.Name,
+                store.IsActive))
+            .ToListAsync(cancellationToken);
+
+        var warehouses = await _context.Warehouses
+            .AsNoTracking()
+            .Where(warehouse =>
+                warehouse.OrganizationId == organizationId)
+            .OrderByDescending(warehouse => warehouse.IsActive)
+            .ThenBy(warehouse => warehouse.Name)
+            .ThenBy(warehouse => warehouse.Id)
+            .Select(warehouse => new AnalyticsResourceOption(
+                warehouse.Id,
+                warehouse.Name,
+                warehouse.IsActive))
+            .ToListAsync(cancellationToken);
+
+        return new AnalyticsFilterOptions(
+            stores.AsReadOnly(),
+            warehouses.AsReadOnly());
+    }
+
     private IQueryable<AuditRun> CreateCompletedAuditQuery(
         InventoryAnalyticsQuery query)
     {

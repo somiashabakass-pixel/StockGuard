@@ -186,6 +186,84 @@ public sealed class InventoryAnalyticsTests
             }
 
 
+            var filterOptionsRoute =
+                $"/api/organizations/{first.Id:D}" +
+                "/analytics/inventory/filter-options";
+
+            var foreignFilterOptionsRoute =
+                $"/api/organizations/{second.Id:D}" +
+                "/analytics/inventory/filter-options";
+
+            var filterOptions =
+                await ReadAsync(filterOptionsRoute);
+
+            var availableStores = filterOptions
+                .GetProperty("stores")
+                .EnumerateArray()
+                .ToArray();
+
+            var availableWarehouses = filterOptions
+                .GetProperty("warehouses")
+                .EnumerateArray()
+                .ToArray();
+
+            var availableStore = Assert.Single(availableStores);
+
+            Assert.Equal(
+                firstStore.Id,
+                availableStore.GetProperty("id").GetGuid());
+
+            Assert.Equal(
+                firstStore.Name,
+                availableStore.GetProperty("name").GetString());
+
+            Assert.True(
+                availableStore.GetProperty("isActive").GetBoolean());
+
+            Assert.Equal(2, availableWarehouses.Length);
+
+            Assert.Contains(
+                availableWarehouses,
+                warehouse => warehouse
+                    .GetProperty("id").GetGuid()
+                    == firstWarehouse.Id);
+
+            Assert.Contains(
+                availableWarehouses,
+                warehouse => warehouse
+                    .GetProperty("id").GetGuid()
+                    == additionalWarehouse.Id);
+
+            Assert.DoesNotContain(
+                availableWarehouses,
+                warehouse => warehouse
+                    .GetProperty("id").GetGuid()
+                    == secondWarehouse.Id);
+
+            using var foreignFilterResponse =
+                await session.Client.GetAsync(
+                    foreignFilterOptionsRoute);
+
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                foreignFilterResponse.StatusCode);
+
+            using var anonymousFilterClient =
+                _factory.CreateClient(
+                    new WebApplicationFactoryClientOptions
+                    {
+                        BaseAddress = new Uri("https://localhost"),
+                        AllowAutoRedirect = false
+                    });
+
+            using var anonymousFilterResponse =
+                await anonymousFilterClient.GetAsync(
+                    filterOptionsRoute);
+
+            Assert.Equal(
+                HttpStatusCode.Unauthorized,
+                anonymousFilterResponse.StatusCode);
+
             var analytics =
                 new StockGuard.Infrastructure.Data
                     .InventoryAnalyticsService(db);

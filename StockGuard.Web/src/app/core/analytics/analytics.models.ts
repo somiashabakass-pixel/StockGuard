@@ -135,3 +135,14 @@ export interface InventoryHistoryResponse {
   readonly recoveryPeriods:
     readonly FinancialRecoveryHistoricalPeriod[];
 }
+
+export interface AnalyticsResourceOption {
+  readonly id: string;
+  readonly name: string;
+  readonly isActive: boolean;
+}
+
+export interface AnalyticsFilterOptions {
+  readonly stores: readonly AnalyticsResourceOption[];
+  readonly warehouses: readonly AnalyticsResourceOption[];
+}

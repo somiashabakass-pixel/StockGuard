@@ -12,6 +12,7 @@ import { Observable } from 'rxjs';
 
 import {
   AnalyticsFilters,
+  AnalyticsFilterOptions,
   AnalyticsReportingInterval,
   AnalyticsSummaryResponse,
   InventoryHistoryResponse,
@@ -20,6 +21,14 @@ import {
 @Injectable({ providedIn: 'root' })
 export class AnalyticsApiService {
   private readonly http = inject(HttpClient);
+
+  getFilterOptions(
+    organizationId: string,
+  ): Observable<AnalyticsFilterOptions> {
+    return this.http.get<AnalyticsFilterOptions>(
+      `/api/organizations/${encodeURIComponent(organizationId)}/analytics/inventory/filter-options`,
+    );
+  }
 
   getSummary(
     organizationId: string,
