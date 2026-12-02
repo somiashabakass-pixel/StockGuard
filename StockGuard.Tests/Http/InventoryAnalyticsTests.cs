@@ -370,7 +370,112 @@ public sealed class InventoryAnalyticsTests
 
                 await db.SaveChangesAsync();
 
-                var financialResponse = await ReadAsync(route);
+                var financialHistoryRoute = route.Replace(
+                "/summary", "/history",
+                StringComparison.Ordinal);
+
+            foreach (var recoveryInterval in new[]
+            {
+                "Daily", "Weekly", "Monthly"
+            })
+            {
+                var recoveryHistory = await ReadAsync(
+                    $"{financialHistoryRoute}?interval={recoveryInterval}");
+
+                Assert.True(
+                    recoveryHistory.GetProperty("hasFinancialData")
+                        .GetBoolean());
+
+                var recoveryPeriod = Assert.Single(
+                    recoveryHistory.GetProperty("recoveryPeriods")
+                        .EnumerateArray()
+                        .ToArray());
+
+                Assert.Equal(
+                    "USD",
+                    recoveryPeriod.GetProperty("currencyCode")
+                        .GetString());
+
+                Assert.Equal(
+                    600m,
+                    recoveryPeriod.GetProperty("recoveredAmount")
+                        .GetDecimal());
+
+                Assert.Equal(
+                    1L,
+                    recoveryPeriod
+                        .GetProperty("verifiedRecoveryTransactionCount")
+                        .GetInt64());
+
+                var expectedStart = verifiedRecovery.RecoveredAtUtc.Date;
+
+                if (recoveryInterval == "Weekly")
+                {
+                    expectedStart = expectedStart.AddDays(
+                        -(((int)expectedStart.DayOfWeek + 6) % 7));
+                }
+
+                if (recoveryInterval == "Monthly")
+                {
+                    expectedStart = expectedStart.AddDays(
+                        1 - expectedStart.Day);
+                }
+
+                var actualStart = recoveryPeriod
+                    .GetProperty("periodStartUtc")
+                    .GetDateTime();
+
+                Assert.Equal(DateTimeKind.Utc, actualStart.Kind);
+                Assert.Equal(expectedStart, actualStart);
+            }
+
+            var matchingRecoveryHistory = await ReadAsync(
+                $"{financialHistoryRoute}?interval=Daily" +
+                $"&storeId={firstStore.Id:D}" +
+                $"&warehouseId={firstWarehouse.Id:D}");
+
+            Assert.True(
+                matchingRecoveryHistory
+                    .GetProperty("hasFinancialData").GetBoolean());
+
+            Assert.Equal(
+                600m,
+                Assert.Single(
+                    matchingRecoveryHistory
+                        .GetProperty("recoveryPeriods")
+                        .EnumerateArray()
+                        .ToArray())
+                    .GetProperty("recoveredAmount")
+                    .GetDecimal());
+
+            var recoveryCutoff = Uri.EscapeDataString(
+                verifiedRecovery.RecoveredAtUtc
+                    .AddDays(-1).ToString("O"));
+
+            foreach (var recoveryFilter in new[]
+            {
+                $"warehouseId={additionalWarehouse.Id:D}",
+                $"storeId={secondStore.Id:D}",
+                $"warehouseId={secondWarehouse.Id:D}",
+                $"toUtcExclusive={recoveryCutoff}"
+            })
+            {
+                var excludedRecoveryHistory = await ReadAsync(
+                    $"{financialHistoryRoute}?{recoveryFilter}");
+
+                Assert.False(
+                    excludedRecoveryHistory
+                        .GetProperty("hasFinancialData")
+                        .GetBoolean());
+
+                Assert.Equal(
+                    0,
+                    excludedRecoveryHistory
+                        .GetProperty("recoveryPeriods")
+                        .GetArrayLength());
+            }
+
+            var financialResponse = await ReadAsync(route);
 
                 var severity = financialResponse
                     .GetProperty("severity");
@@ -715,6 +820,168 @@ public sealed class InventoryAnalyticsTests
                         .GetProperty("hasData").GetBoolean());
 
             }
+
+            var historyRoute = route.Replace(
+                "/summary", "/history",
+                StringComparison.Ordinal);
+
+            foreach (var interval in new[]
+            {
+                "Daily", "Weekly", "Monthly"
+            })
+            {
+                var history = await ReadAsync(
+                    $"{historyRoute}?interval={interval}");
+
+                Assert.True(
+                    history.GetProperty("hasData").GetBoolean());
+
+                Assert.Equal(
+                    interval,
+                    history.GetProperty("interval").GetString());
+
+                var periods = history.GetProperty("periods")
+                    .EnumerateArray()
+                    .ToArray();
+
+                Assert.NotEmpty(periods);
+
+                Assert.Equal(
+                    3L,
+                    periods.Sum(item =>
+                        item.GetProperty("completedAuditCount")
+                            .GetInt64()));
+
+                Assert.Equal(
+                    1600L,
+                    periods.Sum(item =>
+                        item.GetProperty("totalProductComparisons")
+                            .GetInt64()));
+
+                Assert.Equal(
+                    1505L,
+                    periods.Sum(item =>
+                        item.GetProperty("matchingProductComparisons")
+                            .GetInt64()));
+
+                Assert.Equal(
+                    75L,
+                    periods.Sum(item =>
+                        item.GetProperty("mismatchedProductComparisons")
+                            .GetInt64()));
+
+                Assert.Equal(
+                    20L,
+                    periods.Sum(item =>
+                        item.GetProperty("missingProductComparisons")
+                            .GetInt64()));
+
+                Assert.Equal(
+                    172L,
+                    periods.Sum(item =>
+                        item.GetProperty("totalUnitsDiscrepancy")
+                            .GetInt64()));
+
+                DateTime? previousPeriod = null;
+
+                foreach (var period in periods)
+                {
+                    var start = period
+                        .GetProperty("periodStartUtc")
+                        .GetDateTime();
+
+                    Assert.Equal(DateTimeKind.Utc, start.Kind);
+                    Assert.Equal(TimeSpan.Zero, start.TimeOfDay);
+
+                    if (previousPeriod.HasValue)
+                    {
+                        Assert.True(start > previousPeriod.Value);
+                    }
+
+                    if (interval == "Weekly")
+                    {
+                        Assert.Equal(DayOfWeek.Monday, start.DayOfWeek);
+                    }
+
+                    if (interval == "Monthly")
+                    {
+                        Assert.Equal(1, start.Day);
+                    }
+
+                    var total = period
+                        .GetProperty("totalProductComparisons")
+                        .GetInt64();
+
+                    var matching = period
+                        .GetProperty("matchingProductComparisons")
+                        .GetInt64();
+
+                    Assert.Equal(
+                        Math.Round(
+                            (decimal)matching / total * 100m,
+                            2,
+                            MidpointRounding.AwayFromZero),
+                        period.GetProperty("inventoryAccuracyPercentage")
+                            .GetDecimal());
+
+                    previousPeriod = start;
+                }
+            }
+
+            var warehouseHistory = await ReadAsync(
+                $"{historyRoute}?interval=Daily" +
+                $"&storeId={firstStore.Id:D}" +
+                $"&warehouseId={firstWarehouse.Id:D}");
+
+            Assert.Equal(
+                2L,
+                warehouseHistory.GetProperty("periods")
+                    .EnumerateArray()
+                    .Sum(item =>
+                        item.GetProperty("completedAuditCount")
+                            .GetInt64()));
+
+            var earlierHistory = await ReadAsync(
+                $"{historyRoute}?interval=Daily" +
+                $"&toUtcExclusive={cutoff}");
+
+            var earlierPeriod = Assert.Single(
+                earlierHistory.GetProperty("periods")
+                    .EnumerateArray()
+                    .ToArray());
+
+            Assert.Equal(
+                100L,
+                earlierPeriod.GetProperty("totalProductComparisons")
+                    .GetInt64());
+
+            var emptyHistory = await ReadAsync(
+                $"{historyRoute}?storeId={secondStore.Id:D}");
+
+            Assert.False(
+                emptyHistory.GetProperty("hasData").GetBoolean());
+
+            Assert.Equal(
+                0,
+                emptyHistory.GetProperty("periods").GetArrayLength());
+
+            using var invalidInterval =
+                await session.Client.GetAsync(
+                    $"{historyRoute}?interval=999");
+
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                invalidInterval.StatusCode);
+
+            using var forbiddenHistory =
+                await session.Client.GetAsync(
+                    foreignRoute.Replace(
+                        "/summary", "/history",
+                        StringComparison.Ordinal));
+
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                forbiddenHistory.StatusCode);
 
             using var invalid = await session.Client.GetAsync(
                 $"{route}?fromUtc={cutoff}" +

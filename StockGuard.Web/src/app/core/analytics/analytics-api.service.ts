@@ -12,7 +12,9 @@ import { Observable } from 'rxjs';
 
 import {
   AnalyticsFilters,
+  AnalyticsReportingInterval,
   AnalyticsSummaryResponse,
+  InventoryHistoryResponse,
 } from './analytics.models';
 
 @Injectable({ providedIn: 'root' })
@@ -52,6 +54,45 @@ export class AnalyticsApiService {
 
     return this.http.get<AnalyticsSummaryResponse>(
       `/api/organizations/${organizationPath}/analytics/inventory/summary`,
+      { params },
+    );
+  }
+
+  getHistory(
+    organizationId: string,
+    interval: AnalyticsReportingInterval = 'Daily',
+    filters: AnalyticsFilters = {},
+  ): Observable<InventoryHistoryResponse> {
+    let params = new HttpParams()
+      .set('interval', interval);
+
+    if (filters.storeId) {
+      params = params.set('storeId', filters.storeId);
+    }
+
+    if (filters.warehouseId) {
+      params = params.set(
+        'warehouseId',
+        filters.warehouseId,
+      );
+    }
+
+    if (filters.fromUtc) {
+      params = params.set('fromUtc', filters.fromUtc);
+    }
+
+    if (filters.toUtcExclusive) {
+      params = params.set(
+        'toUtcExclusive',
+        filters.toUtcExclusive,
+      );
+    }
+
+    const organizationPath =
+      encodeURIComponent(organizationId);
+
+    return this.http.get<InventoryHistoryResponse>(
+      `/api/organizations/${organizationPath}/analytics/inventory/history`,
       { params },
     );
   }

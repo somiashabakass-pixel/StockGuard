@@ -11,8 +11,8 @@
     <button
       mat-stroked-button
       type="button"
-      [disabled]="analytics.status() === 'loading'"
-      (click)="analytics.refresh()"
+      [disabled]="analytics.status() === 'loading' || history.status() === 'loading'"
+      (click)="refreshDashboard()"
     >
       Refresh analytics
     </button>
@@ -346,6 +346,628 @@
               <p class="chart-empty">
                 No classified audit results available.
               </p>
+            }
+          </mat-card-content>
+        </mat-card>
+      </section>
+
+      <section aria-labelledby="historical-heading">
+        <mat-card appearance="outlined" class="analytics-chart-card">
+          <mat-card-content>
+            <div class="history-heading">
+              <div>
+                <h2 id="historical-heading">
+                  Historical inventory trends
+                </h2>
+
+                <p class="chart-description">
+                  Inventory comparison activity across completed
+                  audits. All reporting periods use UTC.
+                </p>
+              </div>
+
+              <div
+                class="history-intervals"
+                role="group"
+                aria-label="Reporting interval">
+
+                @for (
+                  interval of ['Daily', 'Weekly', 'Monthly'];
+                  track interval
+                ) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [attr.aria-pressed]="history.interval() === interval"
+                    [class.interval-active]="history.interval() === interval"
+                    (click)="history.selectInterval(
+                      interval === 'Daily' ? 'Daily' :
+                      interval === 'Weekly' ? 'Weekly' : 'Monthly'
+                    )">
+                    {{ interval }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            @switch (history.status()) {
+              @case ('loading') {
+                <div class="history-message" role="status">
+                  <mat-spinner diameter="32"></mat-spinner>
+                  <p>Loading historical inventory data...</p>
+                </div>
+              }
+
+              @case ('forbidden') {
+                <p role="alert">{{ history.error() }}</p>
+              }
+
+              @case ('error') {
+                <div class="history-message" role="alert">
+                  <p>{{ history.error() }}</p>
+
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    (click)="history.refresh()">
+                    Try again
+                  </button>
+                </div>
+              }
+
+              @case ('idle') {
+                <p role="status">
+                  Select an organization to view historical trends.
+                </p>
+              }
+
+              @case ('ready') {
+                @if (historicalChart(); as chart) {
+                  <div class="history-summary">
+                    <div>
+                      <span class="metric-label">
+                        Completed audits
+                      </span>
+
+                      <strong class="metric-value">
+                        {{ chart.completedAuditCount | number }}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span class="metric-label">
+                        Observed reporting periods
+                      </span>
+
+                      <strong class="metric-value">
+                        {{ chart.points.length | number }}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span class="metric-label">
+                        First and last observed periods (UTC)
+                      </span>
+
+                      <strong>
+                        {{ chart.firstPeriod | date:'mediumDate':'UTC' }}
+                        &ndash;
+                        {{ chart.lastPeriod | date:'mediumDate':'UTC' }}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div class="analytics-chart-grid history-chart-grid">
+                    <div class="history-chart-panel">
+                      <h3>Inventory accuracy trend</h3>
+
+                      <p class="chart-description">
+                        Weighted matching percentage across
+                        completed audit comparisons.
+                      </p>
+
+                      <svg
+                        viewBox="0 0 700 235"
+                        role="img"
+                        aria-label="Historical weighted inventory accuracy">
+
+                        @for (
+                          tick of [100, 75, 50, 25, 0];
+                          track tick
+                        ) {
+                          <line
+                            x1="48"
+                            x2="672"
+                            [attr.y1]="20 + (100 - tick) * 1.8"
+                            [attr.y2]="20 + (100 - tick) * 1.8"
+                            class="history-grid-line" />
+
+                          <text
+                            x="40"
+                            [attr.y]="24 + (100 - tick) * 1.8"
+                            text-anchor="end"
+                            class="history-axis-label">
+                            {{ tick }}%
+                          </text>
+                        }
+
+                        <path
+                          [attr.d]="chart.accuracyPath"
+                          class="history-accuracy-line"
+                          fill="none" />
+
+                        @for (
+                          point of chart.points;
+                          track point.periodStartUtc
+                        ) {
+                          @if (point.accuracyY !== null) {
+                            <circle
+                              [attr.cx]="point.x"
+                              [attr.cy]="point.accuracyY"
+                              r="3.5"
+                              class="history-accuracy-point">
+
+                              <title>
+                                {{ point.periodStartUtc | date:'mediumDate':'UTC' }}:
+                                {{ point.inventoryAccuracyPercentage | number:'1.0-2' }}%
+                              </title>
+                            </circle>
+                          }
+                        }
+
+                        <text
+                          x="48"
+                          y="225"
+                          class="history-axis-label">
+                          {{ chart.firstPeriod | date:'mediumDate':'UTC' }}
+                        </text>
+
+                        @if (chart.firstPeriod !== chart.lastPeriod) {
+                          <text
+                            x="672"
+                            y="225"
+                            text-anchor="end"
+                            class="history-axis-label">
+                            {{ chart.lastPeriod | date:'mediumDate':'UTC' }}
+                          </text>
+                        }
+                      </svg>
+
+                      <p class="chart-description">
+                        Gaps indicate missing reporting periods
+                        or unavailable accuracy.
+                      </p>
+                    </div>
+
+                    <div class="history-chart-panel">
+                      <h3>Inventory discrepancy trend</h3>
+
+                      <p class="chart-description">
+                        Absolute mismatch units across
+                        completed audit comparisons.
+                      </p>
+
+                      <svg
+                        viewBox="0 0 700 235"
+                        role="img"
+                        aria-label="Historical inventory discrepancy units">
+
+                        @for (
+                          fraction of [1, 0.75, 0.5, 0.25, 0];
+                          track fraction
+                        ) {
+                          <line
+                            x1="48"
+                            x2="672"
+                            [attr.y1]="200 - fraction * 180"
+                            [attr.y2]="200 - fraction * 180"
+                            class="history-grid-line" />
+
+                          @if (
+                            chart.maximumDiscrepancy > 0 ||
+                            fraction === 0
+                          ) {
+                            <text
+                              x="40"
+                              [attr.y]="204 - fraction * 180"
+                              text-anchor="end"
+                              class="history-axis-label">
+                              {{ chart.maximumDiscrepancy * fraction
+                                 | number:'1.0-1' }}
+                            </text>
+                          }
+                        }
+
+                        <path
+                          [attr.d]="chart.discrepancyPath"
+                          class="history-discrepancy-line"
+                          fill="none" />
+
+                        @for (
+                          point of chart.points;
+                          track point.periodStartUtc
+                        ) {
+                          <circle
+                            [attr.cx]="point.x"
+                            [attr.cy]="point.discrepancyY"
+                            r="3.5"
+                            class="history-discrepancy-point">
+
+                            <title>
+                              {{ point.periodStartUtc | date:'mediumDate':'UTC' }}:
+                              {{ point.totalUnitsDiscrepancy | number }}
+                              discrepancy units
+                            </title>
+                          </circle>
+                        }
+
+                        <text
+                          x="48"
+                          y="225"
+                          class="history-axis-label">
+                          {{ chart.firstPeriod | date:'mediumDate':'UTC' }}
+                        </text>
+
+                        @if (chart.firstPeriod !== chart.lastPeriod) {
+                          <text
+                            x="672"
+                            y="225"
+                            text-anchor="end"
+                            class="history-axis-label">
+                            {{ chart.lastPeriod | date:'mediumDate':'UTC' }}
+                          </text>
+                        }
+                      </svg>
+
+                      <p class="chart-description">
+                        Repeated audits may include the same
+                        inventory discrepancies. These totals
+                        do not represent unique inventory losses.
+                      </p>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="history-message" role="status">
+                    <h3>No historical audits available</h3>
+
+                    <p>
+                      Historical trends will appear when completed
+                      inventory audits are available.
+                    </p>
+                  </div>
+                }
+              }
+            }
+          </mat-card-content>
+        </mat-card>
+      </section>
+
+      <section aria-labelledby="historical-performance-heading">
+        <mat-card
+          appearance="outlined"
+          class="pair-performance-card">
+
+          <mat-card-content>
+            <h2 id="historical-performance-heading">
+              Historical audit performance
+            </h2>
+
+            <p class="chart-description">
+              Detailed {{ history.interval().toLowerCase() }}
+              inventory comparison activity.
+              Reporting periods begin at midnight UTC.
+            </p>
+
+            @switch (history.status()) {
+              @case ('loading') {
+                <p role="status">
+                  Loading historical audit performance...
+                </p>
+              }
+
+              @case ('forbidden') {
+                <p role="alert">{{ history.error() }}</p>
+              }
+
+              @case ('error') {
+                <p role="alert">{{ history.error() }}</p>
+
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="history.refresh()">
+                  Try again
+                </button>
+              }
+
+              @case ('idle') {
+                <p>Select an organization to view audit history.</p>
+              }
+
+              @case ('ready') {
+                @if (historicalPeriods().length > 0) {
+                  <div
+                    class="performance-table-container"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Historical audit performance table">
+
+                    <table class="performance-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Period start (UTC)</th>
+                          <th scope="col">Completed audits</th>
+                          <th scope="col">Accuracy</th>
+                          <th scope="col">Comparisons</th>
+                          <th scope="col">Matching</th>
+                          <th scope="col">Mismatched</th>
+                          <th scope="col">Missing</th>
+                          <th scope="col">Mismatch rate</th>
+                          <th scope="col">Missing rate</th>
+                          <th scope="col">Unit discrepancy</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        @for (
+                          period of historicalPeriods();
+                          track period.periodStartUtc
+                        ) {
+                          <tr>
+                            <th scope="row">
+                              {{ period.periodStartUtc
+                                 | date:'mediumDate':'UTC' }}
+                            </th>
+
+                            <td>
+                              {{ period.completedAuditCount | number }}
+                            </td>
+
+                            <td>
+                              @if (
+                                period.inventoryAccuracyPercentage !== null
+                              ) {
+                                <div class="pair-accuracy">
+                                  <strong>
+                                    {{ period.inventoryAccuracyPercentage
+                                       | number:'1.0-2' }}%
+                                  </strong>
+
+                                  <div
+                                    class="pair-accuracy-track"
+                                    aria-hidden="true">
+                                    <div
+                                      class="pair-accuracy-fill"
+                                      [style.width.%]="
+                                        period.inventoryAccuracyPercentage
+                                      ">
+                                    </div>
+                                  </div>
+                                </div>
+                              } @else {
+                                Unavailable
+                              }
+                            </td>
+
+                            <td>
+                              {{ period.totalProductComparisons | number }}
+                            </td>
+
+                            <td>
+                              {{ period.matchingProductComparisons | number }}
+                            </td>
+
+                            <td>
+                              {{ period.mismatchedProductComparisons | number }}
+                            </td>
+
+                            <td>
+                              {{ period.missingProductComparisons | number }}
+                            </td>
+
+                            <td>
+                              @if (period.mismatchPercentage !== null) {
+                                {{ period.mismatchPercentage
+                                   | number:'1.0-2' }}%
+                              } @else {
+                                Unavailable
+                              }
+                            </td>
+
+                            <td>
+                              @if (period.missingProductPercentage !== null) {
+                                {{ period.missingProductPercentage
+                                   | number:'1.0-2' }}%
+                              } @else {
+                                Unavailable
+                              }
+                            </td>
+
+                            <td>
+                              {{ period.totalUnitsDiscrepancy | number }}
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <p class="chart-description">
+                    Only periods containing completed audits are shown.
+                    Accuracy is weighted by product comparisons.
+                    Repeated audits may include the same inventory
+                    discrepancies and do not represent unique losses.
+                  </p>
+                } @else {
+                  <p class="chart-empty" role="status">
+                    No completed historical audits are available.
+                  </p>
+                }
+              }
+            }
+          </mat-card-content>
+        </mat-card>
+      </section>
+
+      <section aria-labelledby="historical-recovery-heading">
+        <mat-card
+          appearance="outlined"
+          class="analytics-chart-card">
+
+          <mat-card-content>
+            <h2 id="historical-recovery-heading">
+              Historical financial recovery
+            </h2>
+
+            <p class="chart-description">
+              Verified recovery activity grouped by actual recovery
+              date using {{ history.interval().toLowerCase() }}
+              reporting periods in UTC.
+            </p>
+
+            @switch (history.status()) {
+              @case ('loading') {
+                <div class="history-message" role="status">
+                  <mat-spinner diameter="32"></mat-spinner>
+                  <p>Loading financial recovery history...</p>
+                </div>
+              }
+
+              @case ('forbidden') {
+                <p role="alert">{{ history.error() }}</p>
+              }
+
+              @case ('error') {
+                <div class="history-message" role="alert">
+                  <p>{{ history.error() }}</p>
+
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    (click)="history.refresh()">
+                    Try again
+                  </button>
+                </div>
+              }
+
+              @case ('idle') {
+                <p role="status">
+                  Select an organization to view recovery history.
+                </p>
+              }
+
+              @case ('ready') {
+                @for (
+                  currency of historicalRecoveryCharts();
+                  track currency.currencyCode
+                ) {
+                  <div class="history-chart-panel">
+                    <h3>
+                      Verified recovery &mdash; {{ currency.currencyCode }}
+                    </h3>
+
+                    <div class="history-summary">
+                      <div>
+                        <span class="metric-label">
+                          Total verified recovery
+                        </span>
+
+                        <strong
+                          class="metric-value"
+                          data-tone="success">
+
+                          {{ formatMoney(
+                            currency.totalRecoveredAmount,
+                            currency.currencyCode
+                          ) }}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span class="metric-label">
+                          Verified transactions
+                        </span>
+
+                        <strong class="metric-value">
+                          {{ currency.transactionCount | number }}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span class="metric-label">
+                          Observed recovery periods
+                        </span>
+
+                        <strong class="metric-value">
+                          {{ currency.observedPeriodCount | number }}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div class="severity-chart">
+                      @for (
+                        period of currency.rows;
+                        track period.periodStartUtc
+                      ) {
+                        <div class="severity-row">
+                          <div class="severity-heading">
+                            <span>
+                              {{ period.periodStartUtc
+                                 | date:'mediumDate':'UTC' }}
+                            </span>
+
+                            <strong>
+                              {{ formatMoney(
+                                period.recoveredAmount,
+                                currency.currencyCode
+                              ) }}
+                            </strong>
+                          </div>
+
+                          <div
+                            class="severity-track"
+                            aria-hidden="true">
+
+                            <div
+                              class="severity-fill"
+                              data-tone="recovered"
+                              [style.width.%]="period.percentage">
+                            </div>
+                          </div>
+
+                          <span class="chart-description">
+                            {{ period.verifiedRecoveryTransactionCount
+                               | number }}
+                            verified transactions
+                          </span>
+                        </div>
+                      }
+                    </div>
+
+                    <p class="chart-description">
+                      Bar lengths are relative to the largest
+                      observed recovery amount in this currency.
+                    </p>
+                  </div>
+                } @empty {
+                  <div class="history-message" role="status">
+                    <h3>No verified recovery records available</h3>
+
+                    <p>
+                      Recovery history will appear when verified
+                      financial recovery transactions are recorded.
+                    </p>
+                  </div>
+                }
+
+                <p class="chart-description">
+                  Only currently verified recovery transactions
+                  are included. Currencies are reported separately.
+                  Periods without verified transactions are not shown.
+                  These figures represent recovery activity,
+                  not historical financial case balances.
+                </p>
+              }
             }
           </mat-card-content>
         </mat-card>

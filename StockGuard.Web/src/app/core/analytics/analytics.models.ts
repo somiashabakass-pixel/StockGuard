@@ -99,3 +99,39 @@ export interface AnalyticsFilters {
   readonly fromUtc?: string;
   readonly toUtcExclusive?: string;
 }
+
+export type AnalyticsReportingInterval =
+  | 'Daily'
+  | 'Weekly'
+  | 'Monthly';
+
+export interface InventoryHistoricalPeriod {
+  readonly periodStartUtc: string;
+  readonly completedAuditCount: number;
+  readonly totalProductComparisons: number;
+  readonly matchingProductComparisons: number;
+  readonly mismatchedProductComparisons: number;
+  readonly missingProductComparisons: number;
+  readonly totalUnitsDiscrepancy: number;
+  readonly inventoryAccuracyPercentage: number | null;
+  readonly mismatchPercentage: number | null;
+  readonly missingProductPercentage: number | null;
+}
+
+export interface FinancialRecoveryHistoricalPeriod {
+  readonly periodStartUtc: string;
+  readonly currencyCode: string;
+  readonly verifiedRecoveryTransactionCount: number;
+  readonly recoveredAmount: number;
+}
+
+export interface InventoryHistoryResponse {
+  readonly hasData: boolean;
+  readonly hasFinancialData: boolean;
+  readonly interval: AnalyticsReportingInterval;
+  readonly fromUtc: string | null;
+  readonly toUtcExclusive: string | null;
+  readonly periods: readonly InventoryHistoricalPeriod[];
+  readonly recoveryPeriods:
+    readonly FinancialRecoveryHistoricalPeriod[];
+}

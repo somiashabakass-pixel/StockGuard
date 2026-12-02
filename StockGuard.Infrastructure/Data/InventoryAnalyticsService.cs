@@ -589,4 +589,196 @@ public sealed class InventoryAnalyticsService
 
         return rows.AsReadOnly();
     }
+
+    public async Task<IReadOnlyList<InventoryHistoricalPeriod>>
+        GetHistoricalInventoryAsync(
+            InventoryAnalyticsQuery query,
+            AnalyticsReportingInterval interval,
+            CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var audits = CreateCompletedAuditQuery(query);
+
+        var periods = interval switch
+        {
+            AnalyticsReportingInterval.Daily =>
+                audits.GroupBy(audit =>
+                    DateOnly.FromDateTime(
+                        audit.CompletedAtUtc!.Value)),
+
+            AnalyticsReportingInterval.Weekly =>
+                audits.GroupBy(audit =>
+                    DateOnly.FromDateTime(
+                        audit.CompletedAtUtc!.Value)
+                        .AddDays(
+                            -(((int)audit.CompletedAtUtc.Value.DayOfWeek
+                                + 6) % 7))),
+
+            AnalyticsReportingInterval.Monthly =>
+                audits.GroupBy(audit =>
+                    DateOnly.FromDateTime(
+                        audit.CompletedAtUtc!.Value)
+                        .AddDays(
+                            1 - audit.CompletedAtUtc.Value.Day)),
+
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(interval),
+                "Unsupported reporting interval.")
+        };
+
+        var aggregates = await periods
+            .Select(group => new
+            {
+                PeriodStartUtc = group.Key,
+
+                CompletedAuditCount = group.LongCount(),
+
+                TotalProductComparisons = group.Sum(
+                    audit => (long)audit.TotalProducts),
+
+                MatchingProductComparisons = group.Sum(
+                    audit => (long)audit.MatchingProducts),
+
+                MismatchedProductComparisons = group.Sum(
+                    audit => (long)audit.MismatchedProducts),
+
+                MissingProductComparisons = group.Sum(
+                    audit => (long)audit.MissingProducts),
+
+                TotalUnitsDiscrepancy = group.Sum(
+                    audit => audit.TotalUnitsDiscrepancy)
+            })
+            .OrderBy(period => period.PeriodStartUtc)
+            .ToListAsync(cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var rows = aggregates
+            .Select(period => new InventoryHistoricalPeriod(
+                period.PeriodStartUtc.ToDateTime(
+                    TimeOnly.MinValue,
+                    DateTimeKind.Utc),
+                period.CompletedAuditCount,
+                period.TotalProductComparisons,
+                period.MatchingProductComparisons,
+                period.MismatchedProductComparisons,
+                period.MissingProductComparisons,
+                period.TotalUnitsDiscrepancy))
+            .ToList();
+
+        return rows.AsReadOnly();
+    }
+
+    public async Task<IReadOnlyList<FinancialRecoveryHistoricalPeriod>>
+        GetHistoricalRecoveryAsync(
+            InventoryAnalyticsQuery query,
+            AnalyticsReportingInterval interval,
+            CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        query.Validate();
+
+        var transactions = _context
+            .Set<FinancialRecoveryTransaction>()
+            .AsNoTracking()
+            .Where(transaction =>
+                transaction.OrganizationId == query.OrganizationId &&
+                transaction.VerifiedAtUtc.HasValue &&
+                transaction.VerifiedByUserId.HasValue);
+
+        if (query.StoreId.HasValue)
+        {
+            transactions = transactions.Where(transaction =>
+                transaction.FinancialLossCase.StoreId ==
+                    query.StoreId.Value);
+        }
+
+        if (query.WarehouseId.HasValue)
+        {
+            transactions = transactions.Where(transaction =>
+                transaction.FinancialLossCase.WarehouseId ==
+                    query.WarehouseId.Value);
+        }
+
+        if (query.FromUtc.HasValue)
+        {
+            transactions = transactions.Where(transaction =>
+                transaction.RecoveredAtUtc >= query.FromUtc.Value);
+        }
+
+        if (query.ToUtcExclusive.HasValue)
+        {
+            transactions = transactions.Where(transaction =>
+                transaction.RecoveredAtUtc <
+                    query.ToUtcExclusive.Value);
+        }
+
+        var periods = interval switch
+        {
+            AnalyticsReportingInterval.Daily =>
+                transactions.GroupBy(transaction => new
+                {
+                    Period = DateOnly.FromDateTime(
+                        transaction.RecoveredAtUtc),
+                    transaction.CurrencyCode
+                }),
+
+            AnalyticsReportingInterval.Weekly =>
+                transactions.GroupBy(transaction => new
+                {
+                    Period = DateOnly.FromDateTime(
+                        transaction.RecoveredAtUtc)
+                        .AddDays(
+                            -(((int)transaction.RecoveredAtUtc.DayOfWeek
+                                + 6) % 7)),
+                    transaction.CurrencyCode
+                }),
+
+            AnalyticsReportingInterval.Monthly =>
+                transactions.GroupBy(transaction => new
+                {
+                    Period = DateOnly.FromDateTime(
+                        transaction.RecoveredAtUtc)
+                        .AddDays(
+                            1 - transaction.RecoveredAtUtc.Day),
+                    transaction.CurrencyCode
+                }),
+
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(interval),
+                "Unsupported reporting interval.")
+        };
+
+        var aggregates = await periods
+            .Select(group => new
+            {
+                group.Key.Period,
+                group.Key.CurrencyCode,
+
+                VerifiedRecoveryTransactionCount =
+                    group.LongCount(),
+
+                RecoveredAmount = group.Sum(
+                    transaction => transaction.Amount)
+            })
+            .OrderBy(period => period.Period)
+            .ThenBy(period => period.CurrencyCode)
+            .ToListAsync(cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var rows = aggregates
+            .Select(period => new FinancialRecoveryHistoricalPeriod(
+                period.Period.ToDateTime(
+                    TimeOnly.MinValue,
+                    DateTimeKind.Utc),
+                period.CurrencyCode,
+                period.VerifiedRecoveryTransactionCount,
+                period.RecoveredAmount))
+            .ToList();
+
+        return rows.AsReadOnly();
+    }
 }
