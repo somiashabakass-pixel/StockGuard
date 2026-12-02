@@ -61,6 +61,13 @@ if (isTesting)
     }
 }
 
+builder.Services.AddScoped<
+    StockGuard.Infrastructure.Integrations.IntegrationConnectionService>();
+
+builder.Services.AddScoped<
+    StockGuard.Core.Integrations.Contracts.IIntegrationProviderResolver,
+    StockGuard.Infrastructure.Integrations.IntegrationProviderResolver>();
+
 builder.Services.AddControllers();
 
 builder.Services.AddProblemDetails();

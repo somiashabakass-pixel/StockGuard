@@ -639,6 +639,95 @@ namespace StockGuard.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.IntegrationConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DisconnectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExternalStoreDomain")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("ExternalStoreId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("ExternalStoreName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("LastFailureCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("LastVerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Provider")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("OrganizationId", "Id");
+
+                    b.HasAlternateKey("OrganizationId", "StoreId", "Id");
+
+                    b.HasIndex("OrganizationId", "Status");
+
+                    b.HasIndex("OrganizationId", "Provider", "ExternalStoreDomain")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "Provider", "ExternalStoreId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_integration_connections_OrganizationId_Provider_ExternalSt~1")
+                        .HasFilter("\"ExternalStoreId\" IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "StoreId", "Provider")
+                        .IsUnique();
+
+                    b.ToTable("integration_connections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_integration_connections_concurrency_token", "\"ConcurrencyToken\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("CK_integration_connections_connected_identity", "\"Status\" <> 2 OR (\"ExternalStoreId\" IS NOT NULL AND length(btrim(\"ExternalStoreId\")) > 0 AND \"ConnectedAtUtc\" IS NOT NULL AND \"LastVerifiedAtUtc\" IS NOT NULL AND \"DisconnectedAtUtc\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_integration_connections_domain", "length(btrim(\"ExternalStoreDomain\")) > 0");
+
+                            t.HasCheckConstraint("CK_integration_connections_provider", "\"Provider\" IN (1)");
+
+                            t.HasCheckConstraint("CK_integration_connections_status", "\"Status\" IN (1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("CK_integration_connections_timestamps", "\"UpdatedAtUtc\" >= \"CreatedAtUtc\" AND (\"ConnectedAtUtc\" IS NULL OR \"ConnectedAtUtc\" >= \"CreatedAtUtc\") AND (\"LastVerifiedAtUtc\" IS NULL OR \"LastVerifiedAtUtc\" >= \"CreatedAtUtc\") AND (\"DisconnectedAtUtc\" IS NULL OR \"DisconnectedAtUtc\" >= \"CreatedAtUtc\")");
+                        });
+                });
+
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.InventoryValuation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1122,6 +1211,26 @@ namespace StockGuard.Infrastructure.Data.Migrations
                     b.Navigation("RecordedByUser");
 
                     b.Navigation("VerifiedByUser");
+                });
+
+            modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.IntegrationConnection", b =>
+                {
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StockGuard.Infrastructure.Data.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "StoreId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("Store");
                 });
 
             modelBuilder.Entity("StockGuard.Infrastructure.Data.Entities.InventoryValuation", b =>

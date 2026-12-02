@@ -17,6 +17,8 @@ public class StockGuardDbContext
     public DbSet<Organization> Organizations
         => Set<Organization>();
 
+    public DbSet<IntegrationConnection> IntegrationConnections => Set<IntegrationConnection>();
+
     public DbSet<Store> Stores
         => Set<Store>();
 
