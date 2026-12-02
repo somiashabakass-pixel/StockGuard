@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using StockGuard.Infrastructure.Data.Entities;
 using Xunit;
@@ -100,7 +100,16 @@ public sealed class AuditBusinessIntegrityTests
                 break;
 
             case "CK_audit_results_valid_sku":
-                result.SKU = "   ";
+                context.AuditResults.Add(new AuditResultEntity
+                {
+                    AuditRunId = audit.Id,
+                    SKU = "   ",
+                    ShopifyQuantity = 10,
+                    WarehouseQuantity = 10,
+                    Difference = 0,
+                    Status = "Match",
+                    Severity = "None"
+                });
                 break;
 
             case "CK_audit_results_consistency":
