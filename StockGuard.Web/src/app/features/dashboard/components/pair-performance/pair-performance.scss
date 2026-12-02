@@ -1,0 +1,97 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+h2 {
+  margin: 0;
+  color: var(--sg-text);
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.chart-description,
+.chart-empty {
+  margin: 0;
+  color: var(--sg-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pair-performance-card {
+  min-width: 0;
+}
+
+.pair-performance-card mat-card-content {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.performance-table-container {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.performance-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.performance-table th,
+.performance-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--sg-border);
+  vertical-align: middle;
+}
+
+.performance-table thead th {
+  color: var(--sg-text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.performance-table tbody th {
+  min-width: 160px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.performance-table tbody td {
+  white-space: nowrap;
+}
+
+.warehouse-name {
+  display: block;
+  margin-top: 4px;
+  color: var(--sg-text-secondary);
+  font-size: 12px;
+}
+
+.pair-accuracy {
+  display: grid;
+  gap: 6px;
+  min-width: 90px;
+}
+
+.pair-accuracy-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sg-border);
+  overflow: hidden;
+}
+
+.pair-accuracy-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sg-primary);
+}

@@ -1,0 +1,200 @@
+<section aria-label="Analytics filters">
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <h2>Reporting filters</h2>
+
+        <div class="filter-grid">
+          @switch (resources.status()) {
+            @case ('loading') {
+              <p class="resource-status" role="status">
+                Loading stores and warehouses...
+              </p>
+            }
+
+            @case ('forbidden') {
+              <p class="resource-status" role="alert">
+                Resource filters are unavailable for your account.
+              </p>
+            }
+
+            @case ('error') {
+              <div class="resource-status">
+                <p role="alert">
+                  Unable to load stores and warehouses.
+                </p>
+
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="resources.refresh()"
+                >
+                  Retry resource filters
+                </button>
+              </div>
+            }
+
+            @case ('ready') {
+              <div class="filter-field">
+                <label for="analytics-store">Store</label>
+
+                <select
+                  id="analytics-store"
+                  #storeSelect
+                  [value]="filterState.filters().storeId ?? ''"
+                  (change)="selectStore(storeSelect.value)"
+                >
+                  <option
+                    value=""
+                    [selected]="!filterState.filters().storeId"
+                  >
+                    All stores
+                  </option>
+
+                  @for (store of resources.stores(); track store.id) {
+                    <option
+                      [value]="store.id"
+                      [selected]="filterState.filters().storeId === store.id"
+                    >
+                      {{ store.name }}
+                      {{ store.isActive ? '' : '(Inactive)' }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="filter-field">
+                <label for="analytics-warehouse">Warehouse</label>
+
+                <select
+                  id="analytics-warehouse"
+                  #warehouseSelect
+                  [value]="filterState.filters().warehouseId ?? ''"
+                  (change)="selectWarehouse(warehouseSelect.value)"
+                >
+                  <option
+                    value=""
+                    [selected]="!filterState.filters().warehouseId"
+                  >
+                    All warehouses
+                  </option>
+
+                  @for (warehouse of resources.warehouses(); track warehouse.id) {
+                    <option
+                      [value]="warehouse.id"
+                      [selected]="filterState.filters().warehouseId === warehouse.id"
+                    >
+                      {{ warehouse.name }}
+                      {{ warehouse.isActive ? '' : '(Inactive)' }}
+                    </option>
+                  }
+                </select>
+              </div>
+            }
+          }
+
+          <div class="filter-field">
+            <label for="analytics-date-preset">
+              Reporting period
+            </label>
+
+            <select
+              id="analytics-date-preset"
+              #periodSelect
+              [value]="datePreset()"
+              (change)="selectDatePreset(periodSelect.value)"
+            >
+              @for (preset of datePresets; track preset.value) {
+                <option
+                  [value]="preset.value"
+                  [selected]="datePreset() === preset.value"
+                >
+                  {{ preset.label }}
+                </option>
+              }
+            </select>
+          </div>
+        </div>
+
+        @if (datePreset() === 'custom') {
+          <div class="custom-date-grid">
+            <label for="analytics-start-date">
+              Start date (UTC)
+            </label>
+
+            <input
+              id="analytics-start-date"
+              type="date"
+              #startDate
+              [value]="customStart()"
+              (input)="customStart.set(startDate.value)"
+            />
+
+            <label for="analytics-end-date">
+              End date (UTC)
+            </label>
+
+            <input
+              id="analytics-end-date"
+              type="date"
+              #endDate
+              [value]="customEnd()"
+              (input)="customEnd.set(endDate.value)"
+            />
+
+            <button
+              mat-flat-button
+              type="button"
+              (click)="applyDateRange()"
+            >
+              Apply date range
+            </button>
+          </div>
+        }
+
+        @if (dateError(); as error) {
+          <p role="alert">{{ error }}</p>
+        }
+
+        <div class="filter-footer">
+<p aria-live="polite">
+          Applied period:
+
+          @if (appliedDateRange().from; as from) {
+            <strong>
+              {{ from | date:'mediumDate':'UTC' }}
+              through
+              {{ appliedDateRange().to | date:'mediumDate':'UTC' }}
+              (UTC)
+            </strong>
+          } @else {
+            <strong>All time</strong>
+          }
+        </p>
+
+        <button
+          mat-stroked-button
+          type="button"
+          (click)="resetDateRange()"
+        >
+          Reset date range
+        </button>
+
+                  <button
+            mat-stroked-button
+            type="button"
+            (click)="resetAllFilters()"
+          >
+            Reset all filters
+          </button>
+        </div>
+
+        <p>
+          Inventory reports use audit completion dates.
+          Financial loss summaries use the date cases
+          were first observed and their current values.
+          Historical recovery reports use verified
+          recovery transaction dates.
+        </p>
+      </mat-card-content>
+    </mat-card>
+  </section>

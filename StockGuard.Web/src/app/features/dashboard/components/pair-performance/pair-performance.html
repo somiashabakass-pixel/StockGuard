@@ -1,0 +1,112 @@
+<section aria-label="Store and warehouse performance">
+        <mat-card
+          appearance="outlined"
+          class="pair-performance-card">
+
+          <mat-card-content>
+            <h2>Store and warehouse performance</h2>
+
+            <p class="chart-description">
+              Compare inventory accuracy across the latest
+              completed audits for each store and warehouse pair.
+            </p>
+
+            @if (
+              analytics.summary()?.pairPerformance;
+              as pairs
+            ) {
+              @if (pairs.length > 0) {
+                <div
+                  class="performance-table-container"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Store and warehouse comparison table">
+
+                  <table class="performance-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Store / Warehouse</th>
+                        <th scope="col">Accuracy</th>
+                        <th scope="col">Comparisons</th>
+                        <th scope="col">Mismatched</th>
+                        <th scope="col">Missing</th>
+                        <th scope="col">Unit discrepancy</th>
+                        <th scope="col">Last audit</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      @for (pair of pairs; track pair.auditId) {
+                        <tr>
+                          <th scope="row">
+                            <strong>{{ pair.storeName }}</strong>
+                            <span class="warehouse-name">
+                              {{ pair.warehouseName }}
+                            </span>
+                          </th>
+
+                          <td>
+                            @if (
+                              pair.inventoryAccuracyPercentage !== null
+                            ) {
+                              <div class="pair-accuracy">
+                                <strong>
+                                  {{ pair.inventoryAccuracyPercentage
+                                     | number:'1.0-2' }}%
+                                </strong>
+
+                                <div
+                                  class="pair-accuracy-track"
+                                  aria-hidden="true">
+
+                                  <div
+                                    class="pair-accuracy-fill"
+                                    [style.width.%]="
+                                      pair.inventoryAccuracyPercentage
+                                    ">
+                                  </div>
+                                </div>
+                              </div>
+                            } @else {
+                              &mdash;
+                            }
+                          </td>
+
+                          <td>
+                            {{ pair.totalProductComparisons | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.mismatchedProductComparisons | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.missingProductComparisons | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.totalUnitsDiscrepancy | number }}
+                          </td>
+
+                          <td>
+                            {{ pair.completedAtUtc | date:'mediumDate' }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <p class="chart-empty">
+                  No completed store and warehouse audits
+                  are available.
+                </p>
+              }
+            } @else {
+              <p class="chart-empty">
+                Performance comparison data is unavailable.
+              </p>
+            }
+          </mat-card-content>
+        </mat-card>
+      </section>

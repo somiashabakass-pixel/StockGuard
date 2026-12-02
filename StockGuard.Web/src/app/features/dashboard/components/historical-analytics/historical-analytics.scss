@@ -1,0 +1,269 @@
+:host {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+h2, h3 {
+  margin: 0;
+  color: var(--sg-text);
+  font-weight: 650;
+}
+
+h2 { font-size: 20px; }
+h3 { font-size: 16px; }
+
+.history-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.history-intervals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.interval-active {
+  background: var(--sg-primary-soft);
+  color: var(--sg-primary);
+  border-color: var(--sg-primary);
+}
+
+.history-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  padding: 1rem 0;
+}
+
+.history-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.history-chart-grid {
+  margin-top: 1rem;
+}
+
+.history-chart-panel {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--sg-border);
+  border-radius: var(--sg-radius-md);
+}
+
+.history-chart-panel svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.history-grid-line {
+  stroke: var(--sg-border);
+  stroke-width: 1;
+}
+
+.history-axis-label {
+  fill: var(--sg-text-secondary);
+  font-size: 11px;
+}
+
+.history-accuracy-line {
+  stroke: var(--sg-success);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history-accuracy-point {
+  fill: var(--sg-success);
+}
+
+.history-discrepancy-line {
+  stroke: var(--sg-warning);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history-discrepancy-point {
+  fill: var(--sg-warning);
+}
+
+.history-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+}
+
+
+.analytics-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.analytics-chart-card {
+  min-width: 0;
+}
+
+.analytics-chart-card mat-card-content {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.chart-description,
+.chart-empty {
+  margin: 0;
+  color: var(--sg-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.metric-label {
+  color: var(--sg-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.metric-value {
+  font-size: 24px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.severity-chart {
+  display: grid;
+  gap: 16px;
+}
+
+.severity-row {
+  display: grid;
+  gap: 8px;
+}
+
+.severity-heading {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.severity-track {
+  height: 12px;
+  background: var(--sg-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.severity-fill {
+  height: 100%;
+  background: var(--sg-success);
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .analytics-chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .analytics-chart-card mat-card-content,
+  .pair-performance-card mat-card-content {
+    padding: 16px;
+  }
+
+  .history-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pair-performance-card {
+  min-width: 0;
+}
+
+.pair-performance-card mat-card-content {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.performance-table-container {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.performance-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.performance-table th,
+.performance-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--sg-border);
+  vertical-align: middle;
+}
+
+.performance-table thead th {
+  color: var(--sg-text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.performance-table tbody th {
+  min-width: 160px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.performance-table tbody td {
+  white-space: nowrap;
+}
+
+.warehouse-name {
+  display: block;
+  margin-top: 4px;
+  color: var(--sg-text-secondary);
+  font-size: 12px;
+}
+
+.pair-accuracy {
+  display: grid;
+  gap: 6px;
+  min-width: 90px;
+}
+
+.pair-accuracy-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sg-border);
+  overflow: hidden;
+}
+
+.pair-accuracy-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sg-primary);
+}

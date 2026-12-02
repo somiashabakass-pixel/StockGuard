@@ -1,0 +1,223 @@
+@if (financial(); as data) {
+<section aria-labelledby="financial-heading">
+          <h2 id="financial-heading">Financial intelligence</h2>
+
+          @if (data.hasData) {
+            <p class="metric-description">
+              {{ data.financialCaseCount | number }} financial cases.
+              {{ data.valuedExposureCount | number }} of
+              {{ data.totalExposureCount | number }} recorded
+              exposures have valuations.
+            </p>
+
+            @for (currency of financialCharts(); track currency.currencyCode) {
+              <h3>{{ currency.currencyCode }}</h3>
+
+              <div class="analytics-chart-grid financial-chart-grid">
+
+                <mat-card
+                  appearance="outlined"
+                  class="analytics-chart-card">
+
+                  <mat-card-content>
+                    <h2>Financial exposure and recovery</h2>
+
+                    <p class="chart-description">
+                      Recorded financial amounts in
+                      {{ currency.currencyCode }}.
+                      These measures are not additive.
+                    </p>
+
+                    <div class="severity-chart">
+                      @for (
+                        item of currency.amounts;
+                        track item.label
+                      ) {
+                        <div class="severity-row">
+                          <div class="severity-heading">
+                            <span>{{ item.label }}</span>
+
+                            <strong>
+                              {{ formatMoney(
+                                item.amount,
+                                currency.currencyCode
+                              ) }}
+                            </strong>
+                          </div>
+
+                          <div
+                            class="severity-track"
+                            aria-hidden="true">
+
+                            @if (item.amount !== null) {
+                              <div
+                                class="severity-fill"
+                                [attr.data-tone]="item.tone"
+                                [style.width.%]="item.percentage">
+                              </div>
+                            }
+                          </div>
+
+                          <span class="chart-description">
+                            {{ item.coverage }}
+                          </span>
+                        </div>
+                      }
+                    </div>
+                  </mat-card-content>
+                </mat-card>
+
+                <mat-card
+                  appearance="outlined"
+                  class="analytics-chart-card">
+
+                  <mat-card-content>
+                    <h2>Recovery progress</h2>
+
+                    <p class="chart-description">
+                      Verified recoveries relative to
+                      recorded recoverable losses.
+                    </p>
+
+                    <div class="distribution-chart">
+                      <svg
+                        viewBox="0 0 160 160"
+                        role="img"
+                        aria-label="Financial recovery progress">
+
+                        <circle
+                          cx="80"
+                          cy="80"
+                          r="60"
+                          class="donut-track"
+                          fill="none"
+                          stroke-width="18" />
+
+                        @if (
+                          currency.recoveryRatePercentage !== null
+                        ) {
+                          <circle
+                            cx="80"
+                            cy="80"
+                            r="60"
+                            pathLength="100"
+                            fill="none"
+                            stroke-width="18"
+                            data-tone="recovered"
+                            transform="rotate(-90 80 80)"
+                            [attr.stroke-dasharray]="
+                              currency.recoveryRatePercentage + ' ' +
+                              (100 - currency.recoveryRatePercentage)
+                            " />
+                        }
+
+                        <text
+                          x="80"
+                          y="77"
+                          text-anchor="middle"
+                          class="donut-value">
+
+                          @if (
+                            currency.recoveryRatePercentage !== null
+                          ) {
+                            {{ currency.recoveryRatePercentage
+                               | number:'1.0-2' }}%
+                          } @else {
+                            &mdash;
+                          }
+                        </text>
+
+                        <text
+                          x="80"
+                          y="96"
+                          text-anchor="middle"
+                          class="donut-label">
+                          Recovered
+                        </text>
+                      </svg>
+                    </div>
+
+                    <div class="recovery-detail">
+                      <span class="metric-label">
+                        Recorded outstanding recovery
+                      </span>
+
+                      <strong class="metric-value">
+                        {{ formatMoney(
+                          currency.outstandingRecoveryAmount,
+                          currency.currencyCode
+                        ) }}
+                      </strong>
+
+                      <div class="severity-heading">
+                        <span>Recoverable amount</span>
+                        <strong>
+                          {{ formatMoney(
+                            currency.recoverableAmount,
+                            currency.currencyCode
+                          ) }}
+                        </strong>
+                      </div>
+
+                      <div class="severity-heading">
+                        <span>Verified recovery</span>
+                        <strong>
+                          {{ formatMoney(
+                            currency.recoveredAmount,
+                            currency.currencyCode
+                          ) }}
+                        </strong>
+                      </div>
+
+                      @if (
+                        currency.casesWithRecoverableAmount <
+                          currency.financialCaseCount
+                      ) {
+                        <p class="chart-description">
+                          Recoverable amounts are incomplete.
+                          Outstanding recovery reflects only
+                          cases with recorded recoverable amounts.
+                        </p>
+                      }
+
+                      @if (
+                        currency.casesWithRecoveryIntegrityIssues > 0
+                      ) {
+                        <p class="chart-data-warning" role="status">
+                          {{ currency.casesWithRecoveryIntegrityIssues
+                             | number }}
+                          financial cases require recovery
+                          reconciliation.
+                        </p>
+                      }
+
+                      @if (
+                        currency.recoveryRatePercentage === null
+                      ) {
+                        <p class="chart-description">
+                          Recovery rate is unavailable because
+                          complete, consistent recovery data
+                          with a positive recoverable amount
+                          is required.
+                        </p>
+                      }
+                    </div>
+                  </mat-card-content>
+                </mat-card>
+              </div>
+            } @empty {
+              <p>No valued financial exposures are available.</p>
+            }
+          } @else {
+            <mat-card appearance="outlined" class="welcome-card">
+              <mat-card-content>
+                <h2>No financial records available</h2>
+                <p>
+                  Financial metrics require recorded valuations,
+                  loss cases or recovery evidence.
+                </p>
+              </mat-card-content>
+            </mat-card>
+          }
+        </section>
+}
